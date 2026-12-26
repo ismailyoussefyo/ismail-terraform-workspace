@@ -11,16 +11,16 @@ class Release(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        cfg = dict(STAGE="dev", GITHUB_SHA="abc", GITHUB_REF_NAME="main",
+        cfg = dict(STAGE="dev", GITHUB_SHA="abc", GITHUB_REF_NAME="dev",
                    GITHUB_REPOSITORY="org/repo", TFE_HOST="app.terraform.io", TFE_ORG="org",
                    RUN_ID="run-1", GITHUB_STEP_SUMMARY=temp.name+"/summary",
                    GITHUB_OUTPUT=temp.name+"/output")
         self.enter(patch.dict(os.environ, cfg))
         self.enter(patch.object(p.time, "sleep"))
         self.ws = {"id": "ws-1", "attributes": {"auto-apply": False,
-                   "working-directory": "dev", "file-triggers-enabled": False,
-                   "vcs-repo": {"identifier": "org/repo", "branch": "main"}}}
-        self.info = dict(attributes={"commit-sha": "abc", "branch": "main",
+                   "working-directory": "", "file-triggers-enabled": False,
+                   "vcs-repo": {"identifier": "org/repo", "branch": "dev"}}}
+        self.info = dict(attributes={"commit-sha": "abc", "branch": "dev",
                          "is-pull-request": False, "identifier": "org/repo"})
         self.run_data = {"id": "run-1", "attributes": {"status": "planned", "has-changes": True,
                          "actions": {"is-confirmable": True}},
@@ -49,9 +49,10 @@ class Release(unittest.TestCase):
         if path in self.previous:
             return self.previous[path]
         if path.startswith("organizations/"):
+            self.info["attributes"]["branch"] = os.environ["GITHUB_REF_NAME"]
             if os.environ["STAGE"] != "dev":
                 ws = deepcopy(self.ws)
-                ws["attributes"]["working-directory"] = os.environ["STAGE"]
+                ws["attributes"]["vcs-repo"]["branch"] = os.environ["GITHUB_REF_NAME"]
                 return ws
             return self.ws
         if path.startswith("workspaces/"):
@@ -125,11 +126,12 @@ class Release(unittest.TestCase):
         self.run_data["attributes"]["target-addrs"] = ["module.alarm"]
         self.blocked()
 
-    def upstream(self, stage, status="applied", sha="abc"):
+    def upstream(self, stage, status="applied", sha="a"*40):
         self.enter(patch.dict(os.environ, {stage.upper()+"_RUN_ID": "run-"+stage}))
+        self.enter(patch.dict(os.environ, {stage.upper()+"_SHA":"a"*40}))
         ws = deepcopy(self.ws)
         ws["id"] = "ws-"+stage
-        ws["attributes"]["working-directory"] = stage
+        ws["attributes"]["vcs-repo"]["branch"] = stage
         self.previous["organizations/org/workspaces/ismail-"+stage] = ws
         run = deepcopy(self.run_data)
         run["id"] = "run-"+stage
@@ -138,36 +140,36 @@ class Release(unittest.TestCase):
         run["relationships"]["configuration-version"]["data"]["id"] = "cv-"+stage
         self.previous["runs/run-"+stage] = run
         self.previous[f"configuration-versions/cv-{stage}/ingress-attributes"] = {
-            "attributes": dict(self.info["attributes"], **{"commit-sha":sha})}
+            "attributes": dict(self.info["attributes"], **{"commit-sha":sha,"branch":stage})}
 
     def test_old_working_directory_blocked(self):
-        self.ws["attributes"]["working-directory"] = ""
+        self.ws["attributes"]["working-directory"] = "dev"
         self.blocked()
 
     def test_failed_dev_apply_stops_staging(self):
-        self.enter(patch.dict(os.environ, STAGE="staging"))
+        self.enter(patch.dict(os.environ, STAGE="staging", GITHUB_REF_NAME="staging"))
         for status in ("errored", "canceled", "applying", "pending", "discarded", "planned"):
             with self.subTest(status=status):
                 self.upstream("dev", status)
                 self.blocked()
 
     def test_no_verified_dev_output(self):
-        self.enter(patch.dict(os.environ, STAGE="staging", DEV_RUN_ID=""))
+        self.enter(patch.dict(os.environ, STAGE="staging", GITHUB_REF_NAME="staging", DEV_RUN_ID=""))
         self.blocked()
 
     def test_old_dev_success_cannot_promote_new_commit(self):
-        self.enter(patch.dict(os.environ, STAGE="staging"))
+        self.enter(patch.dict(os.environ, STAGE="staging", GITHUB_REF_NAME="staging"))
         self.upstream("dev", sha="other")
         self.blocked()
 
     def test_verified_dev_unlocks_staging(self):
-        self.enter(patch.dict(os.environ, STAGE="staging"))
+        self.enter(patch.dict(os.environ, STAGE="staging", GITHUB_REF_NAME="staging"))
         self.upstream("dev")
         p.main(True)
         self.assertEqual(self.applies, 1)
 
     def test_production_requires_both_environments(self):
-        self.enter(patch.dict(os.environ, STAGE="prod"))
+        self.enter(patch.dict(os.environ, STAGE="prod", GITHUB_REF_NAME="main"))
         self.upstream("dev", "errored")
         self.upstream("staging")
         self.blocked()
@@ -192,7 +194,7 @@ class Release(unittest.TestCase):
         self.assertFalse(os.path.exists(os.environ["GITHUB_OUTPUT"]))
 
     def test_verified_noop_still_requires_matching_sha(self):
-        self.enter(patch.dict(os.environ, STAGE="staging"))
+        self.enter(patch.dict(os.environ, STAGE="staging", GITHUB_REF_NAME="staging"))
         self.upstream("dev", "planned_and_finished")
         dev = self.previous["runs/run-dev"]
         dev["attributes"]["has-changes"] = False
