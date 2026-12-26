@@ -1,6 +1,7 @@
 name: Terraform branch promotion
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
     branches: [dev, staging, main]
   push:
     branches: [dev, staging, main]
@@ -20,11 +21,30 @@ concurrency:
   group: terraform-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  route:
+    name: Promotion source for ${{ github.base_ref || github.ref_name }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Check allowed PR source before running Terraform
+        if: github.event_name == 'pull_request'
+        env:
+          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        shell: bash
+        run: |
+          case "$GITHUB_BASE_REF:$GITHUB_HEAD_REF" in
+            staging:dev|main:staging) test "$SOURCE_REPO" = "$GITHUB_REPOSITORY" ;;
+            dev:main|dev:dev|dev:staging) exit 1 ;;
+            dev:*) exit 0 ;;
+            *) echo "::error::Only dev can promote to staging and only staging can promote to main"; exit 1 ;;
+          esac
   ci:
+    needs: route
     uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-workspace.yaml@dd3c5866a82f495338447bc16c2c30240971675f
     with:
       terraform_version: '1.13.3'
   tests:
+    needs: route
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:

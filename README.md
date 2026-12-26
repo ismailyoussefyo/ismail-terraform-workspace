@@ -63,3 +63,12 @@ are limited to 100 reviews. Enforce reviewer eligibility through branch rules.
   plan and policy results, then rechecks upstream runs after approval. AWS alarm
   health must pass before the verification job succeeds. Watch Actions push runs
   per branch for failed applies and health checks. No StatsD dependency.
+
+## Require a separate source check per promotion target
+
+After publishing the route job, run `sh scripts/require_promotion.sh` with
+an authenticated GitHub CLI repository administrator. This adds two rulesets
+without replacing existing protections. Verify both are active with no bypass.
+Each requires its own target-specific source check alongside Workspace quality gate.
+A feature PR can be opened against staging or main but must fail the source check.
+Protect changes to workflow definitions through independent code owner review.
