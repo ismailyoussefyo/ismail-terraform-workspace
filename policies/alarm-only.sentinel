@@ -4,7 +4,8 @@ import "tfrun"
 # Scope this policy set to the three alarm workspaces only.
 workspace = tfrun.workspace.name
 valid_workspace = rule {
-    workspace in ["ismail-dev", "ismail-staging", "ismail-prod"]
+    workspace in ["ismail-dev", "ismail-staging", "ismail-prod"] and
+    workspace is ("ismail-" + plan.variables.environment.value)
 }
 
 changes = filter plan.resource_changes as _, rc {
