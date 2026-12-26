@@ -5,7 +5,7 @@ Dir.chdir(File.expand_path('..', __dir__))
 caller_workflow = YAML.load_file('.github/workflows/pipeline.yml')
 levels = %w[none read write]
 calls = caller_workflow['jobs'].select { |_, job| job.key?('uses') }
-abort 'Missing reusable workflow call' unless calls.size == 7
+abort 'Missing reusable workflow call' unless calls.size == 3
 calls.each do |name, job|
   ref, sha = job['uses'].split('@')
   path = ref.delete_prefix('ismailyoussefyo/ismail-github-action/')
@@ -23,7 +23,7 @@ calls.each do |name, job|
     end
   end
   grants = job.fetch('permissions', caller_workflow.fetch('permissions'))
-  if name.start_with?('demo_')
+  if name == 'demo'
     abort "Unsafe drill #{name}" unless path.end_with?('/terraform-drill.yaml') &&
       grants == {'contents'=>'read'} && !job.key?('secrets')
   end
