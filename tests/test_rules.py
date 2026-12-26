@@ -52,3 +52,14 @@ class Protection(unittest.TestCase):
             rules.restrict_creation()
             self.assertIn("refs/heads/IEO-[0-9][0-9][0-9]",
                           legacy["conditions"]["ref_name"]["exclude"])
+
+    def test_deferred_main(self):
+        for args, expected in [(["--defer-main"], ["staging", "dev"]),
+                               ([], ["main", "staging", "dev"])]:
+            with patch.object(rules, "api") as api, patch.object(rules, "install") as install, \
+                    patch.object(rules, "restrict_creation") as creation:
+                rules.main(args)
+                self.assertEqual([c.args[0] for c in install.call_args_list], expected)
+                self.assertEqual([c.args[0] for c in api.call_args_list],
+                                 ["branches/" + b for b in expected])
+                creation.assert_called_once()

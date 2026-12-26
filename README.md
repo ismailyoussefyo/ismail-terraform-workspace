@@ -13,6 +13,14 @@ All branches use the repository root and the same separately versioned Git modul
 Promote a module update by changing the pinned commit in main.tf on a feature branch.
 Each HCP workspace keeps its own state. Never merge main back into staging to update it.
 
+## Staged setup
+
+Publish the migration branch before installing rules. Run
+`sh scripts/require_promotion.sh --defer-main` to install dev and staging merge
+protections and the repository-wide new branch naming rule. Existing main
+protections stay in place. The workflow still checks PRs targeting main.
+After promotion, run `sh scripts/require_promotion.sh` to include main.
+
 ## Before the first PR
 
 1. Keep ENABLE_DEPLOYMENTS unset. Disable automatic head branch deletion, enable

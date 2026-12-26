@@ -1,4 +1,5 @@
 """Install dedicated, non-bypassable promotion rules and check effective protection."""
+import argparse
 import json
 import subprocess
 import time
@@ -80,10 +81,20 @@ def restrict_creation():
     print("Verified remote branch creation limited to feature/<name> or IEO-123")
 
 
-if __name__ == "__main__":
-    targets = ("main", "staging", "dev")
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--defer-main", action="store_true",
+                        help="Skip main merge protection and retain existing rules")
+    args = parser.parse_args(argv)
+    targets = ("staging", "dev") if args.defer_main else ("main", "staging", "dev")
     for target in targets:
         api("branches/" + target)
     for target in targets:
         install(target)
     restrict_creation()
+    if args.defer_main:
+        print("Skipped main merge protection. Existing rules remain active.")
+
+
+if __name__ == "__main__":
+    main()
