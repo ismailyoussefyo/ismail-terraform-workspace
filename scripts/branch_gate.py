@@ -46,9 +46,9 @@ def check(target, pr, commit, mode):
     require(pr["base"]["ref"] == target, "Wrong target")
     outputs = {"stage": STAGES[target]}
     if target == "dev":
-        require(re.fullmatch(r"feature/[^/]+", source) and
+        require(re.fullmatch(r"feature/[^/]+|IEO-[0-9]{3}", source) and
                 head["repo"]["full_name"] == env["GITHUB_REPOSITORY"],
-                "Only feature/<name> from this repository can merge to dev")
+                "Only feature/<name> or IEO-123 from this repository can merge to dev")
         return outputs
     expected = "staging" if target == "main" else "dev"
     require(source == expected and head["repo"]["full_name"] == env["GITHUB_REPOSITORY"],

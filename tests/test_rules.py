@@ -35,6 +35,20 @@ class Protection(unittest.TestCase):
             api.side_effect = fake
             rules.restrict_creation()
             self.assertEqual(saved["conditions"]["ref_name"],
-                             {"include":["~ALL"], "exclude":["refs/heads/feature/*"]})
+                             {"include":["~ALL"], "exclude":["refs/heads/feature/*", "refs/heads/IEO-[0-9][0-9][0-9]"]})
             self.assertEqual(saved["rules"], [{"type":"creation"}])
             self.assertEqual(saved["bypass_actors"], [])
+
+    def test_upgrade_feature_rule(self):
+        legacy = dict(name="Create only feature branches", id=12, enforcement="active",
+                      rules=[{"type":"creation"}], conditions={"ref_name":{
+                          "include":["~ALL"], "exclude":["refs/heads/feature/*"]}})
+        with patch.object(rules, "api") as api:
+            def fake(path, method="GET", payload=None):
+                if method == "PUT":
+                    legacy.update(payload)
+                return [legacy] if path.startswith("rulesets?") else legacy
+            api.side_effect = fake
+            rules.restrict_creation()
+            self.assertIn("refs/heads/IEO-[0-9][0-9][0-9]",
+                          legacy["conditions"]["ref_name"]["exclude"])

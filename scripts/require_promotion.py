@@ -61,22 +61,23 @@ def install(branch):
 def restrict_creation():
     spec = dict(name="Create only feature branches", target="branch", enforcement="active",
                 bypass_actors=[], rules=[{"type": "creation"}],
-                conditions={"ref_name": {"include": ["~ALL"], "exclude": ["refs/heads/feature/*"]}})
+                conditions={"ref_name": {"include": ["~ALL"], "exclude": ["refs/heads/feature/*", "refs/heads/IEO-[0-9][0-9][0-9]"]}})
     existing = api("rulesets?includes_parents=false&per_page=100")
     matches = [item for item in existing if item["name"] == spec["name"]]
     if matches:
         path = "rulesets/" + str(matches[0]["id"])
         current = api(path)
-        if current["conditions"] != spec["conditions"] or current["rules"] != spec["rules"]:
+        legacy = {"ref_name": {"include": ["~ALL"], "exclude": ["refs/heads/feature/*"]}}
+        if current["conditions"] not in (legacy, spec["conditions"]) or current["rules"] != spec["rules"]:
             raise SystemExit("Conflicting branch creation rule. Review it in GitHub settings.")
-        if current["enforcement"] != "active" or current.get("bypass_actors"):
+        if current["conditions"] == legacy or current["enforcement"] != "active" or current.get("bypass_actors"):
             api(path, "PUT", spec)
     else:
         path = "rulesets/" + str(api("rulesets", "POST", spec)["id"])
     current = api(path)
     if any(current.get(key) != value for key, value in spec.items()):
         raise SystemExit("Cannot confirm branch creation restrictions")
-    print("Verified remote branch creation limited to feature/<name>")
+    print("Verified remote branch creation limited to feature/<name> or IEO-123")
 
 
 if __name__ == "__main__":

@@ -51,7 +51,12 @@ class Promotion(unittest.TestCase):
         pr["head"]["repo"]["full_name"] = "other/repo"
         with self.assertRaises(SystemExit):
             gate.check("dev", pr, "x", "demo")
-        for source in ("fix/example", "feature", "feature/a/b", "staging", "topic"):
+        ticket = self.pr("dev", "IEO-123", "x")
+        self.assertEqual(gate.check("dev", ticket, "x", "demo"), {"stage":"dev"})
+        for target in ("staging", "main"):
+            with self.assertRaises(SystemExit):
+                gate.check(target, self.pr(target, "IEO-123", "x"), "x", "demo")
+        for source in ("IEO-12", "IEO-1234", "IEO-abc", "IEO-123-extra", "fix/example", "feature", "feature/a/b", "staging", "topic"):
             with self.assertRaises(SystemExit):
                 gate.check("dev", self.pr("dev", source, "x"), "x", "demo")
 

@@ -5,7 +5,7 @@ the source branch's push workflow succeeds. Each merge deploys one environment.
 
 | PR | HCP workspace | environment variable in Terraform |
 |---|---|---|
-| feature/* → dev | ismail-dev | dev |
+| feature/* or IEO-123 → dev | ismail-dev | dev |
 | dev → staging | ismail-staging | staging |
 | staging → main | ismail-prod | prod |
 
@@ -19,7 +19,7 @@ Each HCP workspace keeps its own state. Never merge main back into staging to up
    merge commits and seed missing dev and staging branches from main. Keep main as default.
 2. As a GitHub repository administrator run `sh scripts/require_promotion.sh`.
    This uses .github/rulesets/main.json as a template for three target-specific
-   rulesets and restricts new remote branch names to feature/<name>. Local branches
+   rulesets and restricts new remote branch names to `feature/<name>` or `IEO-` followed by exactly three digits. Local branches
    and existing remote branches are unaffected. Use same-repository PRs only.
    Check the four rulesets in Settings → Rules → Rulesets.
    Confirm all three branches require Workspace quality gate and one independent

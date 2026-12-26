@@ -35,8 +35,8 @@ jobs:
           test "$SOURCE_REPO" = "$GITHUB_REPOSITORY"
           case "$GITHUB_BASE_REF:$GITHUB_HEAD_REF" in
             dev:feature/*/*) exit 1 ;;
-            dev:feature/?*|staging:dev|main:staging) exit 0 ;;
-            *) echo "::error::Expected feature/<name> to dev, dev to staging, or staging to main"; exit 1 ;;
+            dev:feature/?*|dev:IEO-[0-9][0-9][0-9]|staging:dev|main:staging) exit 0 ;;
+            *) echo "::error::Expected feature/<name> or IEO-123 to dev, dev to staging, or staging to main"; exit 1 ;;
           esac
   ci:
     needs: route
