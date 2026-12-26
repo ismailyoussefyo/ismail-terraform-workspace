@@ -13,7 +13,7 @@ variable "topic_arn" {
   nullable    = false
   description = "Approved regional SNS destination."
   validation {
-    condition     = var.topic_arn == "arn:aws:sns:us-east-1:${var.account_id}:ismail-dev-alerts"
-    error_message = "Use the ismail-dev-alerts topic in the target account and us-east-1."
+    condition     = var.topic_arn == "arn:aws:sns:us-east-1:${var.account_id}:ismail-${local.environment}-alerts"
+    error_message = "Use the ismail-${local.environment}-alerts topic in the target account and us-east-1."
   }
 }
