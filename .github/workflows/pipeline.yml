@@ -2,8 +2,13 @@ name: Terraform delivery
 on:
   workflow_dispatch:
     inputs:
+      fail_step:
+        description: Which step to fail in the selected stage (simulation only)
+        type: choice
+        options: [apply, health]
+        default: apply
       fail_stage:
-        description: Simulate an unhealthy alarm without deploying
+        description: Which simulated stage should fail
         type: choice
         options: [none, dev, staging, prod]
         default: none
@@ -18,7 +23,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   ci:
-    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-workspace.yaml@5cc3fc8a86b6f5cea47741f6d5a484d11b8194cd
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-workspace.yaml@1b4ed08e3b21f75fe237b1e14c623fa3578fd280
     with:
       terraform_version: '1.13.3'
   tests:
@@ -30,7 +35,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - run: python3 scripts/vendor.py
+      - run: python3 scripts/check_roots.py
+      - run: ruby scripts/check_gates.rb
       - id: scope
         if: github.event_name == 'push'
         env:
@@ -78,35 +84,38 @@ jobs:
               any(.state == "APPROVED" and .commit_id == $head)'
   dev:
     needs: gate
-    if: github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS == 'true' && needs.gate.outputs.target != 'none'
+    if: github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS == 'true' && needs.gate.result == 'success' && needs.gate.outputs.target == 'all'
     permissions:
       contents: read
       id-token: write
-    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@5cc3fc8a86b6f5cea47741f6d5a484d11b8194cd
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@1b4ed08e3b21f75fe237b1e14c623fa3578fd280
     with:
       stage: dev
     secrets:
       TFE_READ_TOKEN: ${{ secrets.TFE_READ_TOKEN }}
   staging:
     needs: [gate, dev]
-    if: github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS == 'true' && (needs.gate.outputs.target == 'staging' || needs.gate.outputs.target == 'prod')
+    if: github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS == 'true' && needs.dev.result == 'success' && needs.dev.outputs.verified_run != ''
     permissions:
       contents: read
       id-token: write
-    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@5cc3fc8a86b6f5cea47741f6d5a484d11b8194cd
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@1b4ed08e3b21f75fe237b1e14c623fa3578fd280
     with:
       stage: staging
+      dev_run_id: ${{ needs.dev.outputs.verified_run }}
     secrets:
       TFE_READ_TOKEN: ${{ secrets.TFE_READ_TOKEN }}
   prod:
-    needs: [gate, staging]
-    if: github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS == 'true' && needs.gate.outputs.target == 'prod'
+    needs: [gate, dev, staging]
+    if: github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS == 'true' && needs.dev.result == 'success' && needs.staging.result == 'success' && needs.dev.outputs.verified_run != '' && needs.staging.outputs.verified_run != ''
     permissions:
       contents: read
       id-token: write
-    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@5cc3fc8a86b6f5cea47741f6d5a484d11b8194cd
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@1b4ed08e3b21f75fe237b1e14c623fa3578fd280
     with:
       stage: prod
+      dev_run_id: ${{ needs.dev.outputs.verified_run }}
+      staging_run_id: ${{ needs.staging.outputs.verified_run }}
     secrets:
       TFE_READ_TOKEN: ${{ secrets.TFE_READ_TOKEN }}
   report:
@@ -127,9 +136,11 @@ jobs:
           test "$GATE" = success
           case "$TARGET" in
             none) echo "No infrastructure changes" ;;
-            dev) test "$DEV" = success ;;
-            staging) test "$STAGING" = success ;;
-            prod) test "$PROD" = success ;;
+            all)
+              test "$DEV" = success
+              test "$STAGING" = success
+              test "$PROD" = success
+              ;;
             *) exit 1 ;;
           esac
 
@@ -137,25 +148,28 @@ jobs:
     name: Simulate dev
     needs: gate
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS != 'true')
-    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-drill.yaml@5cc3fc8a86b6f5cea47741f6d5a484d11b8194cd
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-drill.yaml@1b4ed08e3b21f75fe237b1e14c623fa3578fd280
     with:
       stage: dev
+      fail_step: ${{ inputs.fail_step || 'apply' }}
       fail_stage: ${{ inputs.fail_stage || 'none' }}
 
   demo_staging:
     name: Simulate staging
     needs: demo_dev
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS != 'true')
-    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-drill.yaml@5cc3fc8a86b6f5cea47741f6d5a484d11b8194cd
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-drill.yaml@1b4ed08e3b21f75fe237b1e14c623fa3578fd280
     with:
       stage: staging
+      fail_step: ${{ inputs.fail_step || 'apply' }}
       fail_stage: ${{ inputs.fail_stage || 'none' }}
 
   demo_prod:
     name: Simulate prod
     needs: demo_staging
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS != 'true')
-    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-drill.yaml@5cc3fc8a86b6f5cea47741f6d5a484d11b8194cd
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-drill.yaml@1b4ed08e3b21f75fe237b1e14c623fa3578fd280
     with:
       stage: prod
+      fail_step: ${{ inputs.fail_step || 'apply' }}
       fail_stage: ${{ inputs.fail_stage || 'none' }}

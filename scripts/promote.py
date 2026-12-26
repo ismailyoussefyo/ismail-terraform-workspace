@@ -15,17 +15,18 @@ def require(ok, message):
 
 
 def api(path, body=None):
+    token = env["TFE_TOKEN"] if body is not None else env["TFE_READ_TOKEN"]
+    require(token, "Missing scoped HCP token")
     req = Request("https://" + env["TFE_HOST"] + "/api/v2/" + path,
                   data=None if body is None else json.dumps(body).encode(),
-                  headers={"Authorization": "Bearer " + env["TFE_TOKEN"],
+                  headers={"Authorization": "Bearer " + token,
                            "Content-Type": "application/vnd.api+json"})
     with urlopen(req, timeout=30) as response:
         content = response.read()
     return json.loads(content)["data"] if content else None
 
 
-def workspace():
-    stage = env["STAGE"]
+def workspace(stage):
     require(stage in ("dev", "staging", "prod"), "Invalid stage")
     require(env["TFE_HOST"] == "app.terraform.io", "Expected HCP Terraform")
     require(re.fullmatch(r"[a-zA-Z0-9._-]+", env["TFE_ORG"]), "Invalid organization")
@@ -89,8 +90,23 @@ def review(run):
     return counts
 
 
+def verify_upstream(stage):
+    # Job outputs are created only after the corresponding AWS health check.
+    # Re-read HCP after approval, rather than trusting a supplied run ID alone.
+    for previous in {"dev": (), "staging": ("dev",), "prod": ("dev", "staging")}[stage]:
+        rid = env.get(previous.upper() + "_RUN_ID", "")
+        require(re.fullmatch(r"run-[a-zA-Z0-9]+", rid), "Missing verified " + previous + " run")
+        ws = workspace(previous)
+        run = api("runs/" + rid)
+        require(run["id"] == rid and matching(ws, run), "Mismatched " + previous + " release")
+        require(state(run["attributes"]) == "done", previous + " did not finish successfully")
+        review(run)
+
+
 def main(apply):
-    ws = workspace()
+    stage = env["STAGE"]
+    ws = workspace(stage)
+    verify_upstream(stage)
     rid = env.get("RUN_ID") if apply else None
     if apply:
         require(re.fullmatch("run-[a-zA-Z0-9]+", rid or ""), "Missing approved run")
@@ -101,7 +117,7 @@ def main(apply):
             rid = next((r["id"] for r in runs if matching(ws, r)), None)
         if rid:
             run = api("runs/" + rid)
-            require(matching(ws, run), "Run does not match workspace and revision")
+            require(run["id"] == rid and matching(ws, run), "Run does not match workspace and revision")
             phase = state(run["attributes"])
             if phase != "waiting":
                 counts = review(run)
@@ -114,6 +130,7 @@ def main(apply):
                         print("url=" + url, file=out)
                     return
                 if not sent:
+                    verify_upstream(stage)
                     api(f"runs/{rid}/actions/apply", {"comment": "Approved via GitHub environment"})
                     sent = True
         time.sleep(15)

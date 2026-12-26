@@ -13,7 +13,7 @@ provider "aws" {
   allowed_account_ids = [var.account_id]
   default_tags {
     tags = {
-      Environment = "dev"
+      Environment = local.environment
       Owner       = "ismailyoussefyo"
       ManagedBy   = "Terraform"
     }
