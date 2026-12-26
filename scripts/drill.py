@@ -1,5 +1,5 @@
 """Exercise the real alarm health predicate with synthetic responses, completely offline."""
-from check_roots import verify
+from check_module import verify
 import sys
 from monitor import healthy
 

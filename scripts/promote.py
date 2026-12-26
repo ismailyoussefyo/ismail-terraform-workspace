@@ -7,6 +7,7 @@ import time
 from urllib.request import Request, urlopen
 
 env = os.environ
+BRANCH = {"dev":"dev", "staging":"staging", "prod":"main"}
 
 
 def require(ok, message):
@@ -34,21 +35,21 @@ def workspace(stage):
     a = ws["attributes"]
     vcs = a.get("vcs-repo") or {}
     require(a["auto-apply"] is False and not a.get("auto-apply-run-trigger")
-            and a["working-directory"] == stage
+            and a["working-directory"] in ("", None, ".")
             and vcs.get("identifier") == env["GITHUB_REPOSITORY"]
-            and vcs.get("branch") == env["GITHUB_REF_NAME"],
+            and vcs.get("branch") == BRANCH[stage],
             "Check VCS, branch, working directory, auto-apply and trigger settings")
     return ws["id"]
 
 
-def matching(ws, run):
+def matching(ws, run, stage=None, sha=None):
     a = run["attributes"]
     if a.get("replace-addrs") or a.get("plan-only") or a.get("is-destroy") or a.get("target-addrs") or a.get("refresh-only"):
         return False
     cv = run["relationships"]["configuration-version"]["data"]["id"]
     info = api(f"configuration-versions/{cv}/ingress-attributes")["attributes"]
-    return (info["commit-sha"] == env["GITHUB_SHA"]
-            and info["branch"] == env["GITHUB_REF_NAME"]
+    return (info["commit-sha"] == (sha or env["GITHUB_SHA"])
+            and info["branch"] == BRANCH[stage or env["STAGE"]]
             and info["is-pull-request"] is False and info["identifier"] == env["GITHUB_REPOSITORY"]
             and run["relationships"]["workspace"]["data"]["id"] == ws)
 
@@ -96,15 +97,18 @@ def verify_upstream(stage):
     for previous in {"dev": (), "staging": ("dev",), "prod": ("dev", "staging")}[stage]:
         rid = env.get(previous.upper() + "_RUN_ID", "")
         require(re.fullmatch(r"run-[a-zA-Z0-9]+", rid), "Missing verified " + previous + " run")
+        sha = env.get(previous.upper() + "_SHA", "")
+        require(re.fullmatch("[0-9a-f]{40}", sha), "Missing source SHA")
         ws = workspace(previous)
         run = api("runs/" + rid)
-        require(run["id"] == rid and matching(ws, run), "Mismatched " + previous + " release")
+        require(run["id"] == rid and matching(ws, run, previous, sha), "Mismatched " + previous + " release")
         require(state(run["attributes"]) == "done", previous + " did not finish successfully")
         review(run)
 
 
 def main(apply):
     stage = env["STAGE"]
+    require(env["GITHUB_REF_NAME"] == BRANCH[stage], "Wrong branch")
     ws = workspace(stage)
     verify_upstream(stage)
     rid = env.get("RUN_ID") if apply else None

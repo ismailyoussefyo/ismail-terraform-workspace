@@ -1,175 +1,120 @@
-name: Terraform delivery
+name: Terraform branch promotion
 on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+    branches: [dev, staging, main]
+  push:
+    branches: [dev, staging, main]
   workflow_dispatch:
     inputs:
-      fail_step:
-        description: Which step to fail in the selected stage (simulation only)
-        type: choice
-        options: [apply, health]
-        default: apply
       fail_stage:
-        description: Which simulated stage should fail
         type: choice
         options: [none, dev, staging, prod]
         default: none
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
+      fail_step:
+        type: choice
+        options: [apply, health]
+        default: apply
 permissions:
   contents: read
 concurrency:
-  group: terraform-${{ github.event.pull_request.number || (github.event_name == 'workflow_dispatch' && github.run_id) || 'release' }}
+  group: terraform-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  ci:
-    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-workspace.yaml@1b4ed08e3b21f75fe237b1e14c623fa3578fd280
-    with:
-      terraform_version: '1.13.3'
-  tests:
-    outputs:
-      target: ${{ steps.scope.outputs.target }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - run: python3 scripts/check_roots.py
-      - run: ruby scripts/check_gates.rb
-      - id: scope
-        if: github.event_name == 'push'
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: python3 scripts/scope.py >> "$GITHUB_OUTPUT"
-      - run: python3 -m unittest discover -s tests -v
-  gate:
-    name: Workspace quality gate
-    outputs:
-      target: ${{ needs.tests.outputs.target }}
-    permissions:
-      contents: read
-      pull-requests: read
-    needs: [ci, tests]
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - env:
-          CI: ${{ needs.ci.result }}
-          TESTS: ${{ needs.tests.result }}
-          PROTECTED: ${{ github.ref_protected }}
-          ENABLED: ${{ vars.ENABLE_DEPLOYMENTS }}
-          EVENT: ${{ github.event_name }}
-        run: |
-          test "$CI" = success
-          test "$TESTS" = success
-          if [ "$EVENT" = push ] && [ "$ENABLED" = true ]; then test "$PROTECTED" = true; fi
-      - name: Require a merged PR with independent approval
-        if: github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
-            jq -er --arg sha "$GITHUB_SHA" '[.[] | select(.merged_at and .base.ref == "main" and .merge_commit_sha == $sha)] | first')"
-          number="$(jq -er '.number' <<< "$pr")"
-          author="$(jq -er '.user.login' <<< "$pr")"
-          head="$(jq -er '.head.sha' <<< "$pr")"
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$number/reviews" |
-            jq -e --arg author "$author" --arg head "$head" '
-              add | map(select(.user.type == "User" and .user.login != $author and
-                (.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED"))) |
-              group_by(.user.login) | map(max_by(.id)) |
-              any(.state == "APPROVED" and .commit_id == $head)'
-  dev:
-    needs: gate
-    if: github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS == 'true' && needs.gate.result == 'success' && needs.gate.outputs.target == 'all'
-    permissions:
-      contents: read
-      id-token: write
-    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@1b4ed08e3b21f75fe237b1e14c623fa3578fd280
-    with:
-      stage: dev
-    secrets:
-      TFE_READ_TOKEN: ${{ secrets.TFE_READ_TOKEN }}
-  staging:
-    needs: [gate, dev]
-    if: github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS == 'true' && needs.dev.result == 'success' && needs.dev.outputs.verified_run != ''
-    permissions:
-      contents: read
-      id-token: write
-    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@1b4ed08e3b21f75fe237b1e14c623fa3578fd280
-    with:
-      stage: staging
-      dev_run_id: ${{ needs.dev.outputs.verified_run }}
-    secrets:
-      TFE_READ_TOKEN: ${{ secrets.TFE_READ_TOKEN }}
-  prod:
-    needs: [gate, dev, staging]
-    if: github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS == 'true' && needs.dev.result == 'success' && needs.staging.result == 'success' && needs.dev.outputs.verified_run != '' && needs.staging.outputs.verified_run != ''
-    permissions:
-      contents: read
-      id-token: write
-    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@1b4ed08e3b21f75fe237b1e14c623fa3578fd280
-    with:
-      stage: prod
-      dev_run_id: ${{ needs.dev.outputs.verified_run }}
-      staging_run_id: ${{ needs.staging.outputs.verified_run }}
-    secrets:
-      TFE_READ_TOKEN: ${{ secrets.TFE_READ_TOKEN }}
-  report:
-    needs: [gate, dev, staging, prod]
-    if: always() && github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS == 'true'
+  route:
+    name: Promotion source for ${{ github.base_ref || github.ref_name }}
     runs-on: ubuntu-latest
     permissions: {}
     steps:
-      - name: Record promotion outcomes
+      - name: Check allowed PR source before running Terraform
+        if: github.event_name == 'pull_request'
         env:
-          TARGET: ${{ needs.gate.outputs.target }}
-          GATE: ${{ needs.gate.result }}
-          DEV: ${{ needs.dev.result }}
-          STAGING: ${{ needs.staging.result }}
-          PROD: ${{ needs.prod.result }}
+          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        shell: bash
         run: |
-          echo "Revision $GITHUB_SHA | Review and CI $GATE | Dev $DEV | Staging $STAGING | Prod $PROD" >> "$GITHUB_STEP_SUMMARY"
-          test "$GATE" = success
-          case "$TARGET" in
-            none) echo "No infrastructure changes" ;;
-            all)
-              test "$DEV" = success
-              test "$STAGING" = success
-              test "$PROD" = success
-              ;;
-            *) exit 1 ;;
+          case "$GITHUB_BASE_REF:$GITHUB_HEAD_REF" in
+            staging:dev|main:staging) test "$SOURCE_REPO" = "$GITHUB_REPOSITORY" ;;
+            dev:main|dev:dev|dev:staging) exit 1 ;;
+            dev:*) exit 0 ;;
+            *) echo "::error::Only dev can promote to staging and only staging can promote to main"; exit 1 ;;
           esac
-
-  demo_dev:
-    name: Simulate dev
-    needs: gate
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS != 'true')
-    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-drill.yaml@1b4ed08e3b21f75fe237b1e14c623fa3578fd280
+  ci:
+    needs: route
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-workspace.yaml@dd3c5866a82f495338447bc16c2c30240971675f
     with:
-      stage: dev
-      fail_step: ${{ inputs.fail_step || 'apply' }}
-      fail_stage: ${{ inputs.fail_stage || 'none' }}
-
-  demo_staging:
-    name: Simulate staging
-    needs: demo_dev
+      terraform_version: '1.13.3'
+  tests:
+    needs: route
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      stage: ${{ steps.source.outputs.stage }}
+      dev_sha: ${{ steps.source.outputs.dev_sha }}
+      dev_run_id: ${{ steps.source.outputs.dev_run_id }}
+      staging_sha: ${{ steps.source.outputs.staging_sha }}
+      staging_run_id: ${{ steps.source.outputs.staging_run_id }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          python3 scripts/check_module.py
+          python3 -m unittest discover -s tests
+          ruby scripts/check_gates.rb
+      - id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ vars.ENABLE_DEPLOYMENTS == 'true' && 'live' || 'demo' }}
+        run: python3 scripts/branch_gate.py
+  gate:
+    name: Workspace quality gate
+    runs-on: ubuntu-latest
+    needs: [ci, tests]
+    if: always()
+    steps:
+      - run: test "${{ needs.ci.result }}" = success && test "${{ needs.tests.result }}" = success
+  demo:
+    needs: [gate, tests]
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS != 'true')
-    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-drill.yaml@1b4ed08e3b21f75fe237b1e14c623fa3578fd280
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-drill.yaml@dd3c5866a82f495338447bc16c2c30240971675f
     with:
-      stage: staging
-      fail_step: ${{ inputs.fail_step || 'apply' }}
-      fail_stage: ${{ inputs.fail_stage || 'none' }}
-
-  demo_prod:
-    name: Simulate prod
-    needs: demo_staging
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS != 'true')
-    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-drill.yaml@1b4ed08e3b21f75fe237b1e14c623fa3578fd280
+      stage: ${{ needs.tests.outputs.stage }}
+      fail_stage: ${{ inputs.fail_stage || vars.DEMO_FAIL_STAGE || 'none' }}
+      fail_step: ${{ inputs.fail_step || vars.DEMO_FAIL_STEP || 'apply' }}
+  deploy:
+    needs: [gate, tests]
+    if: github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@dd3c5866a82f495338447bc16c2c30240971675f
+    secrets:
+      TFE_READ_TOKEN: ${{ secrets.TFE_READ_TOKEN }}
     with:
-      stage: prod
-      fail_step: ${{ inputs.fail_step || 'apply' }}
-      fail_stage: ${{ inputs.fail_stage || 'none' }}
+      stage: ${{ needs.tests.outputs.stage }}
+      dev_sha: ${{ needs.tests.outputs.dev_sha }}
+      dev_run_id: ${{ needs.tests.outputs.dev_run_id }}
+      staging_sha: ${{ needs.tests.outputs.staging_sha }}
+      staging_run_id: ${{ needs.tests.outputs.staging_run_id }}
+  verified:
+    needs: [tests, gate, demo, deploy]
+    if: always() && github.event_name == 'push'
+    name: Verified ${{ needs.tests.outputs.stage }} ${{ vars.ENABLE_DEPLOYMENTS == 'true' && 'live' || 'demo' }} ${{ needs.deploy.outputs.verified_run || 'drill' }}
+    runs-on: ubuntu-latest
+    env:
+      RUN_ID: ${{ needs.deploy.outputs.verified_run }}
+    steps:
+      - shell: bash
+        run: |
+          test "${{ needs.gate.result }}" = success
+          if [[ "${{ vars.ENABLE_DEPLOYMENTS == 'true' }}" == true ]]; then
+            test "${{ needs.deploy.result }}" = success
+            [[ "$RUN_ID" =~ ^run-[A-Za-z0-9]+$ ]]
+          else
+            test "${{ needs.demo.result }}" = success
+          fi
