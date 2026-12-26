@@ -32,11 +32,11 @@ jobs:
           SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         shell: bash
         run: |
+          test "$SOURCE_REPO" = "$GITHUB_REPOSITORY"
           case "$GITHUB_BASE_REF:$GITHUB_HEAD_REF" in
-            staging:dev|main:staging) test "$SOURCE_REPO" = "$GITHUB_REPOSITORY" ;;
-            dev:main|dev:dev|dev:staging) exit 1 ;;
-            dev:*) exit 0 ;;
-            *) echo "::error::Only dev can promote to staging and only staging can promote to main"; exit 1 ;;
+            dev:feature/*/*) exit 1 ;;
+            dev:feature/?*|staging:dev|main:staging) exit 0 ;;
+            *) echo "::error::Expected feature/<name> to dev, dev to staging, or staging to main"; exit 1 ;;
           esac
   ci:
     needs: route

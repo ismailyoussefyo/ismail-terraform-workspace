@@ -46,7 +46,9 @@ def check(target, pr, commit, mode):
     require(pr["base"]["ref"] == target, "Wrong target")
     outputs = {"stage": STAGES[target]}
     if target == "dev":
-        require(source not in STAGES, "Use a feature branch for dev")
+        require(re.fullmatch(r"feature/[^/]+", source) and
+                head["repo"]["full_name"] == env["GITHUB_REPOSITORY"],
+                "Only feature/<name> from this repository can merge to dev")
         return outputs
     expected = "staging" if target == "main" else "dev"
     require(source == expected and head["repo"]["full_name"] == env["GITHUB_REPOSITORY"],

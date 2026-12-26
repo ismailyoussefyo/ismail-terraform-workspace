@@ -45,6 +45,16 @@ class Promotion(unittest.TestCase):
     def pr(self, target, source, sha):
         return dict(base=dict(ref=target), head=dict(ref=source, sha=sha, repo=dict(full_name=self.repo)))
 
+    def test_feature_only(self):
+        pr = self.pr("dev", "feature/example", "x")
+        self.assertEqual(gate.check("dev", pr, "x", "demo"), {"stage":"dev"})
+        pr["head"]["repo"]["full_name"] = "other/repo"
+        with self.assertRaises(SystemExit):
+            gate.check("dev", pr, "x", "demo")
+        for source in ("fix/example", "feature", "feature/a/b", "staging", "topic"):
+            with self.assertRaises(SystemExit):
+                gate.check("dev", self.pr("dev", source, "x"), "x", "demo")
+
     def test_skip_stage(self):
         for target, source in [("main","feature/a"), ("main","dev"), ("staging","feature/a"), ("dev","main")]:
             with self.assertRaises(SystemExit):

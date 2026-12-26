@@ -17,7 +17,11 @@ Each HCP workspace keeps its own state. Never merge main back into staging to up
 
 1. Keep ENABLE_DEPLOYMENTS unset. Disable automatic head branch deletion, enable
    merge commits and seed missing dev and staging branches from main. Keep main as default.
-2. Import .github/rulesets/main.json under Settings → Rules → Rulesets.
+2. As a GitHub repository administrator run `sh scripts/require_promotion.sh`.
+   This uses .github/rulesets/main.json as a template for three target-specific
+   rulesets and restricts new remote branch names to feature/<name>. Local branches
+   and existing remote branches are unaffected. Use same-repository PRs only.
+   Check the four rulesets in Settings → Rules → Rulesets.
    Confirm all three branches require Workspace quality gate and one independent
    approving review. Remove incompatible legacy rules requiring promotion branches
    to be up to date. Keep force pushes and bypass disabled. Add a trusted independent
@@ -63,12 +67,3 @@ are limited to 100 reviews. Enforce reviewer eligibility through branch rules.
   plan and policy results, then rechecks upstream runs after approval. AWS alarm
   health must pass before the verification job succeeds. Watch Actions push runs
   per branch for failed applies and health checks. No StatsD dependency.
-
-## Require a separate source check per promotion target
-
-After publishing the route job, run `sh scripts/require_promotion.sh` with
-an authenticated GitHub CLI repository administrator. This adds two rulesets
-without replacing existing protections. Verify both are active with no bypass.
-Each requires its own target-specific source check alongside Workspace quality gate.
-A feature PR can be opened against staging or main but must fail the source check.
-Protect changes to workflow definitions through independent code owner review.
