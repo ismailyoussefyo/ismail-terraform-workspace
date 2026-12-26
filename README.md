@@ -4,6 +4,8 @@ Three Terraform roots share one pinned alarm module. Each manages one CloudWatch
 
 ## First push
 
+Publish the pinned shared workflow commit before pushing this repository. For a private shared repository, enable access for this caller under Settings → Actions → General → Access in ismail-github-action.
+
 Create an empty GitHub repository named ismail-terraform-workspace under ismailyoussefyo if needed. Leave ENABLE_DEPLOYMENTS unset and do not connect HCP Terraform until the live setup below is complete.
 
 ```sh
@@ -11,7 +13,7 @@ cd ~/Downloads/bimodal/ismail-terraform-workspace
 git push -u origin main
 ```
 
-Open [Actions](https://github.com/ismailyoussefyo/ismail-terraform-workspace/actions). The Terraform delivery workflow runs on pushes to main, PRs targeting main and manual dispatch. It uses a local reusable workflow so the runner can test private repositories with read-only access to this checkout.
+Open [Actions](https://github.com/ismailyoussefyo/ismail-terraform-workspace/actions). The Terraform delivery workflow runs on pushes to main, PRs targeting main and manual dispatch. It calls terraform-workspace.yaml and terraform-promote.yaml from ismailyoussefyo/ismail-github-action at a single pinned Git commit. The first workflow owns the CI checks. The second runs drills and live promotion. This repository owns the calling workflow, scripts, environment configuration and quality gate.
 
 1. Six independent checks run formatting, validation, Terraform tests, TFLint, Checkov and Gitleaks. All three roots get validated and tested. Terraform 1.13.3 downloads the AWS provider schema. Tests use mock_provider and plan only. They require internet access to the registry but no AWS credentials.
 2. Python tests verify release controls, environment boundaries, failure handling and module integrity. The Workspace quality gate requires all CI jobs to succeed.

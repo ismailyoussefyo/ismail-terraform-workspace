@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   ci:
-    uses: ./.github/workflows/terraform-workspace.yaml
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-workspace.yaml@60d250e0a49e6c19dda7c7fd4b49d8523335732d
     with:
       terraform_version: '1.13.3'
   tests:
@@ -82,8 +82,9 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: ./.github/workflows/promote.yml
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@60d250e0a49e6c19dda7c7fd4b49d8523335732d
     with:
+      simulate: false
       stage: dev
     secrets:
       TFE_READ_TOKEN: ${{ secrets.TFE_READ_TOKEN }}
@@ -93,8 +94,9 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: ./.github/workflows/promote.yml
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@60d250e0a49e6c19dda7c7fd4b49d8523335732d
     with:
+      simulate: false
       stage: staging
     secrets:
       TFE_READ_TOKEN: ${{ secrets.TFE_READ_TOKEN }}
@@ -104,8 +106,9 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: ./.github/workflows/promote.yml
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@60d250e0a49e6c19dda7c7fd4b49d8523335732d
     with:
+      simulate: false
       stage: prod
     secrets:
       TFE_READ_TOKEN: ${{ secrets.TFE_READ_TOKEN }}
@@ -137,43 +140,28 @@ jobs:
     name: Simulate dev
     needs: gate
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS != 'true')
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-        with:
-          persist-credentials: false
-      - name: Check simulated alarm
-        env:
-          FAILURE: ${{ inputs.fail_stage || 'none' }}
-        shell: bash
-        run: python3 scripts/drill.py dev "$FAILURE" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@60d250e0a49e6c19dda7c7fd4b49d8523335732d
+    with:
+      simulate: true
+      stage: dev
+      fail_stage: ${{ inputs.fail_stage || 'none' }}
 
   demo_staging:
     name: Simulate staging
     needs: demo_dev
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS != 'true')
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-        with:
-          persist-credentials: false
-      - name: Check simulated alarm
-        env:
-          FAILURE: ${{ inputs.fail_stage || 'none' }}
-        shell: bash
-        run: python3 scripts/drill.py staging "$FAILURE" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@60d250e0a49e6c19dda7c7fd4b49d8523335732d
+    with:
+      simulate: true
+      stage: staging
+      fail_stage: ${{ inputs.fail_stage || 'none' }}
 
   demo_prod:
     name: Simulate prod
     needs: demo_staging
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS != 'true')
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-        with:
-          persist-credentials: false
-      - name: Check simulated alarm
-        env:
-          FAILURE: ${{ inputs.fail_stage || 'none' }}
-        shell: bash
-        run: python3 scripts/drill.py prod "$FAILURE" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@60d250e0a49e6c19dda7c7fd4b49d8523335732d
+    with:
+      simulate: true
+      stage: prod
+      fail_stage: ${{ inputs.fail_stage || 'none' }}
