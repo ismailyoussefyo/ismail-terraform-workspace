@@ -1,47 +1,39 @@
 # Terraform branch promotion
 
-Use merge commits throughout. Feature PRs target dev. Open the next PR only after
-the source branch's push workflow succeeds. Each merge deploys one environment.
+Production uses the `main` branch and the `prod` environment. Open a pull request at each stage and choose **Create a merge commit**. Passing checks allows a merge. It does not automatically merge the PR.
 
-| PR | HCP workspace | environment variable in Terraform |
-|---|---|---|
-| feature/* → dev | ismail-dev | dev |
-| dev → staging | ismail-staging | staging |
-| staging → main | ismail-prod | prod |
+| Source | Target | Peer approvals | Required evidence |
+|---|---|---:|---|
+| `IEO-123` or `feature/name` | `dev` | 0 | Allowed source and passing CI |
+| `dev` | `staging` | 0 | Passing CI and successful `verified-dev` deployment |
+| `staging` | `main` | 1 | Passing CI and successful `verified-staging` deployment |
 
-All branches use the repository root and the same separately versioned Git module.
-Promote a module update by changing the pinned commit in main.tf on a feature branch.
-Each HCP workspace keeps its own state. Never merge main back into staging to update it.
+Ticket branches use exactly three digits. The [workflow](.github/workflows/pipeline.yml) checks the source and rejects forks. GitHub branch rulesets enforce PRs, approvals and required checks. Keep dev and staging after merging. All branches use the same pinned Terraform module and separate HCP workspaces named `ismail-dev`, `ismail-staging` and `ismail-prod`.
 
-## Before the first PR
+## Activate GitHub rules once
 
-1. Keep ENABLE_DEPLOYMENTS unset. Disable automatic head branch deletion, enable
-   merge commits and seed missing dev and staging branches from main. Keep main as default.
-2. Import .github/rulesets/main.json under Settings → Rules → Rulesets.
-   Confirm all three branches require Workspace quality gate and one independent
-   approving review. Remove incompatible legacy rules requiring promotion branches
-   to be up to date. Keep force pushes and bypass disabled. Add a trusted independent
-   reviewer to CODEOWNERS and enforce code owner review before using real credentials.
-   Protect the central workflow repository too. No file here activates GitHub settings.
-3. Open feature/branch-promotion → dev. CI runs fmt, validate, mocked Terraform tests,
-   TFLint, Checkov, Gitleaks and branch and controller tests. Merge after peer review.
-   Check the push run for Verified dev demo drill. Then promote with merge PRs
-   dev → staging and staging → main. Keep both source branches after merging.
+Committing JSON alone does not activate repository settings. An administrator can use GitHub's built-in controls.
 
-## Demonstrate a blocked promotion
+1. Under **Settings → General**, enable merge commits and disable automatic deletion of head branches. Keep `main` as default. Ensure `dev`, `staging` and `main` exist.
+2. Under **Settings → Environments**, create `verified-dev`, `verified-staging` and `verified-prod`. Restrict each to its matching branch (`dev`, `staging`, `main`). These are status markers. Leave secrets and reviewers empty. Use separate environments for real credentials.
+3. Open **Settings → Rules → Rulesets → New ruleset → Import a ruleset**. Import [dev](.github/rulesets/dev.json), [staging](.github/rulesets/staging.json) and [main](.github/rulesets/main.json) separately. Check the target, set enforcement to **Active**, and save each. The optional [creation rule](.github/rulesets/creation.json) limits new branch names to ticket and feature patterns.
+4. Confirm each target requires `Workspace quality gate` and its own `Promotion source for <branch>` from GitHub Actions. Check for overlapping classic protection or organization rules. A zero-approval rule cannot override another rule requiring a reviewer. Leave bypass disabled. On main the PR author cannot provide the required independent approval.
+5. Leave `ENABLE_DEPLOYMENTS` unset for the demo. Merge the workflow change through a PR into dev first. Wait for the successful dev push and its deployment marker. Then open dev → staging, wait for staging verification, and finally open staging → main. A previous failed push does not create a marker.
 
-Set repository variable DEMO_FAIL_STAGE to dev before merging a feature PR.
-Use DEMO_FAIL_STEP set to apply or health. The dev push fails. Open dev → staging
-and inspect the failed Workspace quality gate. Remove the failure variables and merge
-a new reviewed change to dev. Wait for its successful push and rerun the PR checks
-if they ran too soon. A manual Actions drill never supplies deployment evidence.
+## Resolving a promotion conflict
 
-The gate checks the source SHA, merge parents, exact Git tree and latest matching
-push result on PR and again on push. Production checks both upstream branches.
-Only successful verification jobs count. Live evidence includes the HCP run ID.
-Missing evidence, expired Actions history or a merge absent from the 100 most
-recently updated closed PRs for that base blocks deployment. Review API results
-are limited to 100 reviews. Enforce reviewer eligibility through branch rules.
+If GitHub reports a conflict between staging and main, start a feature branch
+from the current dev tip and reconcile main there. Review the resulting diff
+against dev, including any production-only fixes. Merge the feature PR into
+dev, verify its push, then promote dev to staging using a merge commit.
+The open staging → main PR updates automatically. This keeps conflict
+resolution in the tested path and preserves the staging merge's dev parent.
+
+## How a promotion is checked
+
+The source check runs before the reusable Terraform CI workflow. The quality gate requires CI and repository tests. A promotion must preserve the source tree. After a successful push drill or live deployment, the verification job records a GitHub deployment for that revision. The next branch's ruleset requires this deployment. Manual drills do not create markers.
+
+For a failure demo, set `DEMO_FAIL_STAGE=dev` and `DEMO_FAIL_STEP=health` before merging a ticket PR. The failed dev push leaves staging blocked. Clear the variables and merge a passing fix through dev. Check the new deployment under **Actions**. Avoid direct pushes and squash or rebase merges.
 
 ## Live setup after the demo
 
@@ -53,22 +45,12 @@ are limited to 100 reviews. Enforce reviewer eligibility through branch rules.
   policies directory as a Sentinel policy set. Check existing state before migration.
 - Set TFE_ORG and repository secret TFE_READ_TOKEN for read access across the
   three workspaces. Restrict GitHub environments dev, staging and prod to dev,
-  staging and main respectively. Require independent deployment reviewers and
-  prevent self-review. Each environment needs its own scoped TFE_APPLY_TOKEN
+  staging and main respectively. Leave dev and staging without deployment reviewers. The production PR already requires one approval. Adding a reviewer to the prod environment creates a second approval step. Each environment needs its own scoped TFE_APPLY_TOKEN
   secret and MONITOR_ROLE_ARN, ACCOUNT_ID and TOPIC_ARN variables.
   Restrict AWS OIDC monitoring roles to read-only access for that environment.
   Developers must lack direct HCP apply, AWS write and protection bypass rights.
 - Set ENABLE_DEPLOYMENTS to true only after setup. Start with a fresh dev PR.
-  Demo runs cannot authorize real applies. The controller verifies HCP run metadata,
+  For live promotions the workflow uses the GitHub CLI to retrieve upstream HCP run IDs from verified push jobs. Demo runs cannot authorize real applies. The controller verifies HCP run metadata,
   plan and policy results, then rechecks upstream runs after approval. AWS alarm
   health must pass before the verification job succeeds. Watch Actions push runs
   per branch for failed applies and health checks. No StatsD dependency.
-
-## Require a separate source check per promotion target
-
-After publishing the route job, run `sh scripts/require_promotion.sh` with
-an authenticated GitHub CLI repository administrator. This adds two rulesets
-without replacing existing protections. Verify both are active with no bypass.
-Each requires its own target-specific source check alongside Workspace quality gate.
-A feature PR can be opened against staging or main but must fail the source check.
-Protect changes to workflow definitions through independent code owner review.

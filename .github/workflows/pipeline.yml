@@ -26,18 +26,17 @@ jobs:
     runs-on: ubuntu-latest
     permissions: {}
     steps:
-      - name: Check allowed PR source before running Terraform
+      - name: Reject pull requests from forks
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        run: exit 1
+      - name: Require an allowed source and target
         if: github.event_name == 'pull_request'
-        env:
-          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         shell: bash
-        run: |
-          case "$GITHUB_BASE_REF:$GITHUB_HEAD_REF" in
-            staging:dev|main:staging) test "$SOURCE_REPO" = "$GITHUB_REPOSITORY" ;;
-            dev:main|dev:dev|dev:staging) exit 1 ;;
-            dev:*) exit 0 ;;
-            *) echo "::error::Only dev can promote to staging and only staging can promote to main"; exit 1 ;;
-          esac
+        run: grep -Ex 'dev:(IEO-[0-9]{3}|feature/[^/]+)|staging:dev|main:staging' <<< "$GITHUB_BASE_REF:$GITHUB_HEAD_REF"
+      - name: Check deployment branch
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: grep -Ex 'dev|staging|main' <<< "$GITHUB_REF_NAME"
   ci:
     needs: route
     uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-workspace.yaml@dd3c5866a82f495338447bc16c2c30240971675f
@@ -50,9 +49,8 @@ jobs:
     permissions:
       contents: read
       actions: read
-      pull-requests: read
     outputs:
-      stage: ${{ steps.source.outputs.stage }}
+      stage: ${{ steps.target.outputs.stage }}
       dev_sha: ${{ steps.source.outputs.dev_sha }}
       dev_run_id: ${{ steps.source.outputs.dev_run_id }}
       staging_sha: ${{ steps.source.outputs.staging_sha }}
@@ -65,12 +63,32 @@ jobs:
       - run: |
           python3 scripts/check_module.py
           python3 -m unittest discover -s tests
-          ruby scripts/check_gates.rb
+      - id: target
+        run: echo "stage=${{ (github.base_ref || github.ref_name) == 'main' && 'prod' || github.base_ref || github.ref_name }}" >> "$GITHUB_OUTPUT"
+      - name: Check that a promotion preserves the source tree
+        if: github.event_name != 'workflow_dispatch' && (github.base_ref || github.ref_name) != 'dev'
+        run: git diff --exit-code HEAD^2 HEAD --
+      # Only the existing HCP deployment workflow needs upstream run IDs.
       - id: source
+        name: Resolve verified HCP deployment inputs
+        if: github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS == 'true' && github.ref_name != 'dev'
         env:
           GH_TOKEN: ${{ github.token }}
-          MODE: ${{ vars.ENABLE_DEPLOYMENTS == 'true' && 'live' || 'demo' }}
-        run: python3 scripts/branch_gate.py
+        shell: bash
+        run: |
+          branches=(dev)
+          if [[ "$GITHUB_REF_NAME" == main ]]; then branches=(staging dev); fi
+          sha="$GITHUB_SHA"
+          for branch in "${branches[@]}"; do
+            sha=$(git rev-parse "$sha^2")
+            git diff --exit-code "$sha" HEAD --
+            run=$(gh run list --workflow pipeline.yml --branch "$branch" --event push --commit "$sha" --limit 1 --json databaseId,conclusion --jq '.[0] | select(.conclusion == "success") | .databaseId')
+            test -n "$run"
+            id=$(gh run view "$run" --json jobs --jq '.jobs[] | select(.conclusion == "success") | .name' | grep -Ex "Verified $branch live run-[A-Za-z0-9]+" | cut -d' ' -f4)
+            [[ "$id" =~ ^run-[A-Za-z0-9]+$ ]]
+            echo "${branch}_sha=$sha" >> "$GITHUB_OUTPUT"
+            echo "${branch}_run_id=$id" >> "$GITHUB_OUTPUT"
+          done
   gate:
     name: Workspace quality gate
     runs-on: ubuntu-latest
@@ -103,7 +121,11 @@ jobs:
       staging_run_id: ${{ needs.tests.outputs.staging_run_id }}
   verified:
     needs: [tests, gate, demo, deploy]
-    if: always() && github.event_name == 'push'
+    if: >-
+      always() && github.event_name == 'push' && needs.gate.result == 'success' &&
+      ((vars.ENABLE_DEPLOYMENTS == 'true' && needs.deploy.result == 'success') ||
+      (vars.ENABLE_DEPLOYMENTS != 'true' && needs.demo.result == 'success'))
+    environment: verified-${{ needs.tests.outputs.stage }}
     name: Verified ${{ needs.tests.outputs.stage }} ${{ vars.ENABLE_DEPLOYMENTS == 'true' && 'live' || 'demo' }} ${{ needs.deploy.outputs.verified_run || 'drill' }}
     runs-on: ubuntu-latest
     env:
