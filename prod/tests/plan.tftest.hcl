@@ -18,6 +18,6 @@ run "reject_other_stage" {
 }
 run "reject_wrong_region" {
   command = plan
-  variables { topic_arn = "arn:aws:sns:eu-west-1:123456789012:ismail-prod-alerts" }
+  variables { topic_arn = "arn:aws:sns:eu-west-1:123456789012:ismail-prodvdd-alerts" }
   expect_failures = [var.topic_arn]
 }
