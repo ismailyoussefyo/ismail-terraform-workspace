@@ -20,6 +20,15 @@ Committing JSON alone does not activate repository settings. An administrator ca
 4. Confirm each target requires `Workspace quality gate` and its own `Promotion source for <branch>` from GitHub Actions. Check for overlapping classic protection or organization rules. A zero-approval rule cannot override another rule requiring a reviewer. Leave bypass disabled. On main the PR author cannot provide the required independent approval.
 5. Leave `ENABLE_DEPLOYMENTS` unset for the demo. Merge the workflow change through a PR into dev first. Wait for the successful dev push and its deployment marker. Then open dev → staging, wait for staging verification, and finally open staging → main. A previous failed push does not create a marker.
 
+## Resolving a promotion conflict
+
+If GitHub reports a conflict between staging and main, start a feature branch
+from the current dev tip and reconcile main there. Review the resulting diff
+against dev, including any production-only fixes. Merge the feature PR into
+dev, verify its push, then promote dev to staging using a merge commit.
+The open staging → main PR updates automatically. This keeps conflict
+resolution in the tested path and preserves the staging merge's dev parent.
+
 ## How a promotion is checked
 
 The source check runs before the reusable Terraform CI workflow. The quality gate requires CI and repository tests. A promotion must preserve the source tree. After a successful push drill or live deployment, the verification job records a GitHub deployment for that revision. The next branch's ruleset requires this deployment. Manual drills do not create markers.
