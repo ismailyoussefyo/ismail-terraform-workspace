@@ -1,0 +1,179 @@
+name: Terraform delivery
+on:
+  workflow_dispatch:
+    inputs:
+      fail_stage:
+        description: Simulate an unhealthy alarm without deploying
+        type: choice
+        options: [none, dev, staging, prod]
+        default: none
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: terraform-${{ github.event.pull_request.number || (github.event_name == 'workflow_dispatch' && github.run_id) || 'release' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  ci:
+    uses: ./.github/workflows/terraform-workspace.yaml
+    with:
+      terraform_version: '1.13.3'
+  tests:
+    outputs:
+      target: ${{ steps.scope.outputs.target }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: python3 scripts/vendor.py
+      - id: scope
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: python3 scripts/scope.py >> "$GITHUB_OUTPUT"
+      - run: python3 -m unittest discover -s tests -v
+  gate:
+    name: Workspace quality gate
+    outputs:
+      target: ${{ needs.tests.outputs.target }}
+    permissions:
+      contents: read
+      pull-requests: read
+    needs: [ci, tests]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          CI: ${{ needs.ci.result }}
+          TESTS: ${{ needs.tests.result }}
+          PROTECTED: ${{ github.ref_protected }}
+          ENABLED: ${{ vars.ENABLE_DEPLOYMENTS }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          test "$CI" = success
+          test "$TESTS" = success
+          if [ "$EVENT" = push ] && [ "$ENABLED" = true ]; then test "$PROTECTED" = true; fi
+      - name: Require a merged PR with independent approval
+        if: github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
+            jq -er --arg sha "$GITHUB_SHA" '[.[] | select(.merged_at and .base.ref == "main" and .merge_commit_sha == $sha)] | first')"
+          number="$(jq -er '.number' <<< "$pr")"
+          author="$(jq -er '.user.login' <<< "$pr")"
+          head="$(jq -er '.head.sha' <<< "$pr")"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$number/reviews" |
+            jq -e --arg author "$author" --arg head "$head" '
+              add | map(select(.user.type == "User" and .user.login != $author and
+                (.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED"))) |
+              group_by(.user.login) | map(max_by(.id)) |
+              any(.state == "APPROVED" and .commit_id == $head)'
+  dev:
+    needs: gate
+    if: github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS == 'true' && needs.gate.outputs.target != 'none'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/promote.yml
+    with:
+      stage: dev
+    secrets:
+      TFE_READ_TOKEN: ${{ secrets.TFE_READ_TOKEN }}
+  staging:
+    needs: [gate, dev]
+    if: github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS == 'true' && (needs.gate.outputs.target == 'staging' || needs.gate.outputs.target == 'prod')
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/promote.yml
+    with:
+      stage: staging
+    secrets:
+      TFE_READ_TOKEN: ${{ secrets.TFE_READ_TOKEN }}
+  prod:
+    needs: [gate, staging]
+    if: github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS == 'true' && needs.gate.outputs.target == 'prod'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/promote.yml
+    with:
+      stage: prod
+    secrets:
+      TFE_READ_TOKEN: ${{ secrets.TFE_READ_TOKEN }}
+  report:
+    needs: [gate, dev, staging, prod]
+    if: always() && github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS == 'true'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Record promotion outcomes
+        env:
+          TARGET: ${{ needs.gate.outputs.target }}
+          GATE: ${{ needs.gate.result }}
+          DEV: ${{ needs.dev.result }}
+          STAGING: ${{ needs.staging.result }}
+          PROD: ${{ needs.prod.result }}
+        run: |
+          echo "Revision $GITHUB_SHA | Review and CI $GATE | Dev $DEV | Staging $STAGING | Prod $PROD" >> "$GITHUB_STEP_SUMMARY"
+          test "$GATE" = success
+          case "$TARGET" in
+            none) echo "No infrastructure changes" ;;
+            dev) test "$DEV" = success ;;
+            staging) test "$STAGING" = success ;;
+            prod) test "$PROD" = success ;;
+            *) exit 1 ;;
+          esac
+
+  demo_dev:
+    name: Simulate dev
+    needs: gate
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS != 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - name: Check simulated alarm
+        env:
+          FAILURE: ${{ inputs.fail_stage || 'none' }}
+        shell: bash
+        run: python3 scripts/drill.py dev "$FAILURE" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  demo_staging:
+    name: Simulate staging
+    needs: demo_dev
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS != 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - name: Check simulated alarm
+        env:
+          FAILURE: ${{ inputs.fail_stage || 'none' }}
+        shell: bash
+        run: python3 scripts/drill.py staging "$FAILURE" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  demo_prod:
+    name: Simulate prod
+    needs: demo_staging
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS != 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - name: Check simulated alarm
+        env:
+          FAILURE: ${{ inputs.fail_stage || 'none' }}
+        shell: bash
+        run: python3 scripts/drill.py prod "$FAILURE" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"

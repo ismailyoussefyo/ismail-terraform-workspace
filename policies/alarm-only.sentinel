@@ -1,0 +1,35 @@
+import "tfplan/v2" as plan
+import "tfrun"
+
+# Scope this policy set to the three alarm workspaces only.
+workspace = tfrun.workspace.name
+valid_workspace = rule {
+    workspace in ["ismail-dev", "ismail-staging", "ismail-prod"]
+}
+
+changes = filter plan.resource_changes as _, rc {
+    rc.mode is "managed" and rc.change.actions is not ["no-op"]
+}
+
+allowed = rule {
+    all changes as address, rc {
+        address is "module.alarm.aws_cloudwatch_metric_alarm.errors" and
+        rc.change.actions in [["create"], ["update"]] and
+        rc.change.after.alarm_name is (workspace + "-errors") and
+        rc.change.after.namespace is "AWS/Lambda" and
+        rc.change.after.metric_name is "Errors" and
+        rc.change.after.dimensions["FunctionName"] is workspace and
+        rc.change.after.actions_enabled is true and
+        rc.change.after.alarm_actions is [plan.variables.topic_arn.value] and
+        rc.change.after.ok_actions is [plan.variables.topic_arn.value] and
+        plan.variables.topic_arn.value is ("arn:aws:sns:us-east-1:" + plan.variables.account_id.value + ":" + workspace + "-alerts") and
+        rc.change.after.threshold is 1 and
+        rc.change.after.period is 300 and
+        rc.change.after.evaluation_periods is 1 and
+        rc.change.after.statistic is "Sum" and
+        rc.change.after.comparison_operator is "GreaterThanOrEqualToThreshold" and
+        rc.change.after.treat_missing_data is "notBreaching"
+    }
+}
+
+main = rule { valid_workspace and allowed }
