@@ -13,7 +13,7 @@ Ticket branches use exactly three digits. The [workflow](.github/workflows/pipel
 ## Activate GitHub rules once
 
 Committing JSON alone does not activate repository settings. An administrator can use GitHub's built-in controls.
-
+dd
 1. Under **Settings → General**, enable merge commits and disable automatic deletion of head branches. Keep `main` as default. Ensure `dev`, `staging` and `main` exist.
 2. Under **Settings → Environments**, create `verified-dev`, `verified-staging` and `verified-prod`. Restrict each to its matching branch (`dev`, `staging`, `main`). These are status markers. Leave secrets and reviewers empty. Use separate environments for real credentials.
 3. Open **Settings → Rules → Rulesets → New ruleset → Import a ruleset**. Import [dev](.github/rulesets/dev.json), [staging](.github/rulesets/staging.json) and [main](.github/rulesets/main.json) separately. Check the target, set enforcement to **Active**, and save each. The optional [creation rule](.github/rulesets/creation.json) limits new branch names to ticket and feature patterns.
