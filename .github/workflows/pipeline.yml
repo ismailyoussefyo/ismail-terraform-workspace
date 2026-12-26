@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   ci:
-    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-workspace.yaml@60d250e0a49e6c19dda7c7fd4b49d8523335732d
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-workspace.yaml@5cc3fc8a86b6f5cea47741f6d5a484d11b8194cd
     with:
       terraform_version: '1.13.3'
   tests:
@@ -82,9 +82,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@60d250e0a49e6c19dda7c7fd4b49d8523335732d
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@5cc3fc8a86b6f5cea47741f6d5a484d11b8194cd
     with:
-      simulate: false
       stage: dev
     secrets:
       TFE_READ_TOKEN: ${{ secrets.TFE_READ_TOKEN }}
@@ -94,9 +93,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@60d250e0a49e6c19dda7c7fd4b49d8523335732d
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@5cc3fc8a86b6f5cea47741f6d5a484d11b8194cd
     with:
-      simulate: false
       stage: staging
     secrets:
       TFE_READ_TOKEN: ${{ secrets.TFE_READ_TOKEN }}
@@ -106,9 +104,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@60d250e0a49e6c19dda7c7fd4b49d8523335732d
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@5cc3fc8a86b6f5cea47741f6d5a484d11b8194cd
     with:
-      simulate: false
       stage: prod
     secrets:
       TFE_READ_TOKEN: ${{ secrets.TFE_READ_TOKEN }}
@@ -140,9 +137,8 @@ jobs:
     name: Simulate dev
     needs: gate
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS != 'true')
-    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@60d250e0a49e6c19dda7c7fd4b49d8523335732d
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-drill.yaml@5cc3fc8a86b6f5cea47741f6d5a484d11b8194cd
     with:
-      simulate: true
       stage: dev
       fail_stage: ${{ inputs.fail_stage || 'none' }}
 
@@ -150,9 +146,8 @@ jobs:
     name: Simulate staging
     needs: demo_dev
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS != 'true')
-    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@60d250e0a49e6c19dda7c7fd4b49d8523335732d
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-drill.yaml@5cc3fc8a86b6f5cea47741f6d5a484d11b8194cd
     with:
-      simulate: true
       stage: staging
       fail_stage: ${{ inputs.fail_stage || 'none' }}
 
@@ -160,8 +155,7 @@ jobs:
     name: Simulate prod
     needs: demo_staging
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.ENABLE_DEPLOYMENTS != 'true')
-    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-promote.yaml@60d250e0a49e6c19dda7c7fd4b49d8523335732d
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-drill.yaml@5cc3fc8a86b6f5cea47741f6d5a484d11b8194cd
     with:
-      simulate: true
       stage: prod
       fail_stage: ${{ inputs.fail_stage || 'none' }}

@@ -13,7 +13,7 @@ cd ~/Downloads/bimodal/ismail-terraform-workspace
 git push -u origin main
 ```
 
-Open [Actions](https://github.com/ismailyoussefyo/ismail-terraform-workspace/actions). The Terraform delivery workflow runs on pushes to main, PRs targeting main and manual dispatch. It calls terraform-workspace.yaml and terraform-promote.yaml from ismailyoussefyo/ismail-github-action at a single pinned Git commit. The first workflow owns the CI checks. The second runs drills and live promotion. This repository owns the calling workflow, scripts, environment configuration and quality gate.
+Open [Actions](https://github.com/ismailyoussefyo/ismail-terraform-workspace/actions). The Terraform delivery workflow runs on pushes to main, PRs targeting main and manual dispatch. It calls terraform-workspace.yaml, terraform-drill.yaml and terraform-promote.yaml from ismailyoussefyo/ismail-github-action at a single pinned Git commit. The drill workflow runs with read-only access. Only live promotion requests an OIDC token. This repository owns the calling workflow, scripts, environment configuration and quality gate.
 
 1. Six independent checks run formatting, validation, Terraform tests, TFLint, Checkov and Gitleaks. All three roots get validated and tested. Terraform 1.13.3 downloads the AWS provider schema. Tests use mock_provider and plan only. They require internet access to the registry but no AWS credentials.
 2. Python tests verify release controls, environment boundaries, failure handling and module integrity. The Workspace quality gate requires all CI jobs to succeed.
