@@ -1,65 +1,25 @@
-import sys
+"""Regression checks for the native GitHub ruleset import files."""
+import json
 import unittest
-from unittest.mock import patch
-sys.path.insert(0, "scripts")
-import require_promotion as rules
+from pathlib import Path
 
 
-class Protection(unittest.TestCase):
-    def test_install_reactivate_and_recheck(self):
-        for branch in ("main", "staging", "dev"):
-            with patch.object(rules, "api") as api:
-                api.side_effect = lambda path, method="GET", payload=None: (
-                    [] if path.startswith("rulesets?") else
-                    api.call_args_list[1].args[2]["rules"] if path.startswith("rules/") else {})
-                rules.install(branch)
-                spec = api.call_args_list[1].args[2]
-                self.assertFalse(rules.protected(spec["rules"], "wrong"))
-                self.assertEqual(spec["bypass_actors"], [])
-                api.side_effect = [[dict(id=1, name=spec["name"])],
-                                   dict(spec, enforcement="disabled"), {}, spec["rules"]]
-                rules.install(branch)
-                api.assert_any_call("rulesets/1", "PUT", {"enforcement":"active"})
-                api.assert_called_with("rules/branches/" + branch)
-
-    def test_creation(self):
-        with patch.object(rules, "api") as api:
-            saved = {}
-            def fake(path, method="GET", payload=None):
-                if method == "POST":
-                    saved.update(payload)
-                    return {"id": 12}
-                if path == "rulesets/12":
-                    return saved
-                return []
-            api.side_effect = fake
-            rules.restrict_creation()
-            self.assertEqual(saved["conditions"]["ref_name"],
-                             {"include":["~ALL"], "exclude":["refs/heads/feature/*", "refs/heads/IEO-[0-9][0-9][0-9]"]})
-            self.assertEqual(saved["rules"], [{"type":"creation"}])
-            self.assertEqual(saved["bypass_actors"], [])
-
-    def test_upgrade_feature_rule(self):
-        legacy = dict(name="Create only feature branches", id=12, enforcement="active",
-                      rules=[{"type":"creation"}], conditions={"ref_name":{
-                          "include":["~ALL"], "exclude":["refs/heads/feature/*"]}})
-        with patch.object(rules, "api") as api:
-            def fake(path, method="GET", payload=None):
-                if method == "PUT":
-                    legacy.update(payload)
-                return [legacy] if path.startswith("rulesets?") else legacy
-            api.side_effect = fake
-            rules.restrict_creation()
-            self.assertIn("refs/heads/IEO-[0-9][0-9][0-9]",
-                          legacy["conditions"]["ref_name"]["exclude"])
-
-    def test_deferred_main(self):
-        for args, expected in [(["--defer-main"], ["staging", "dev"]),
-                               ([], ["main", "staging", "dev"])]:
-            with patch.object(rules, "api") as api, patch.object(rules, "install") as install, \
-                    patch.object(rules, "restrict_creation") as creation:
-                rules.main(args)
-                self.assertEqual([c.args[0] for c in install.call_args_list], expected)
-                self.assertEqual([c.args[0] for c in api.call_args_list],
-                                 ["branches/" + b for b in expected])
-                creation.assert_called_once()
+class Rulesets(unittest.TestCase):
+    def test_target_contracts(self):
+        for branch, previous in [('dev', None), ('staging', 'dev'), ('main', 'staging')]:
+            with self.subTest(branch=branch):
+                spec = json.loads(Path('.github/rulesets', branch + '.json').read_text())
+                self.assertEqual(spec['conditions']['ref_name']['include'], ['refs/heads/' + branch])
+                self.assertEqual(spec['enforcement'], 'active')
+                self.assertEqual(spec['bypass_actors'], [])
+                rules = {r['type']: r.get('parameters', {}) for r in spec['rules']}
+                pr = rules['pull_request']
+                self.assertEqual(pr['allowed_merge_methods'], ['merge'])
+                self.assertEqual(pr['required_approving_review_count'], int(branch == 'main'))
+                self.assertEqual(pr['require_last_push_approval'], branch == 'main')
+                self.assertFalse(pr['require_code_owner_review'])
+                checks = rules['required_status_checks']['required_status_checks']
+                self.assertEqual({c['context'] for c in checks if c['integration_id'] == 15368},
+                                 {'Workspace quality gate', 'Promotion source for ' + branch})
+                required = rules.get('required_deployments', {}).get('required_deployment_environments', [])
+                self.assertEqual(required, ['verified-' + previous] if previous else [])
