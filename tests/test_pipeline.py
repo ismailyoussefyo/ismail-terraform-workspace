@@ -46,7 +46,7 @@ class Promotion(unittest.TestCase):
         return dict(base=dict(ref=target), head=dict(ref=source, sha=sha, repo=dict(full_name=self.repo)))
 
     def test_skip_stage(self):
-        for target, source in [("main","dev"), ("staging","feature/a"), ("dev","main")]:
+        for target, source in [("main","feature/a"), ("main","dev"), ("staging","feature/a"), ("dev","main")]:
             with self.assertRaises(SystemExit):
                 gate.check(target, self.pr(target, source, "x"), "x", "demo")
 
