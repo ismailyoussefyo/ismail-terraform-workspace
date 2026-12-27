@@ -11,7 +11,7 @@ Production uses the `main` branch and the `prod` environment. Open a pull reques
 Ticket branches use exactly three digits. The [workflow](.github/workflows/pipeline.yml) checks the source and rejects forks. GitHub branch rulesets enforce PRs, approvals and required checks. Keep dev and staging after merging. All branches use the same pinned Terraform module and separate HCP workspaces named `ismail-dev`, `ismail-staging` and `ismail-prod`.
 
 ## Activate GitHub rules once
-
+kkx
 Committing JSON alone does not activate repository settings. An administrator can use GitHub's built-in controls.
 
 1. Under **Settings → General**, enable merge commits and disable automatic deletion of head branches. Keep `main` as default. Ensure `dev`, `staging` and `main` exist.

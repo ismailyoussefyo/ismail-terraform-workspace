@@ -4,7 +4,7 @@ variable "environment" {
   description = "Deployment stage configured on the HCP workspace."
   validation {
     condition     = contains(["dev", "staging", "prod"], var.environment)
-    error_message = "Use dev, staging or prod."
+    error_message = "Use dev, stagin or prod."
   }
 }
 
