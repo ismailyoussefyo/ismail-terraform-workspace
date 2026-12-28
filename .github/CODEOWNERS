@@ -1,2 +1,9 @@
-# Replace or supplement with an independent collaborator with write access.
-* @ismailyoussefyo
+# The last matching pattern wins. Owners need write access to the repository.
+# Replace the names per environment as reviewers join.
+
+# Shared files can affect production: workflows, rulesets and policies.
+*          @ismailyoussefyo
+
+/dev/      @ismailyoussefyo
+/staging/  @ismailyoussefyo
+/prod/     @ismailyoussefyo

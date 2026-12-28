@@ -3,8 +3,8 @@ variable "environment" {
   nullable    = false
   description = "Deployment stage configured on the HCP workspace."
   validation {
-    condition     = contains(["dev", "staging", "prod"], var.environment)
-    error_message = "Use dev, staging or prod."
+    condition     = var.environment == local.environment
+    error_message = "The workspace environment must match this directory: ${local.environment}."
   }
 }
 

@@ -1,0 +1,25 @@
+name: Deploy dev
+on:
+  push:
+    branches: [main]
+    paths: ['dev/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploy-dev
+jobs:
+  deploy:
+    name: Deploy dev
+    permissions:
+      contents: read
+      deployments: read
+      id-token: write
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-deploy.yaml@49f2994d0cbafbcb3629f9d392164ac5c817440b
+    with:
+      environment: dev
+      terraform_version: '1.13.3'
+      function_name: ismail-dev
+    secrets:
+      TFE_PLAN_TOKEN: ${{ secrets.TFE_PLAN_TOKEN }}
+      TFE_APPLY_TOKEN: ${{ secrets.TFE_APPLY_TOKEN }}

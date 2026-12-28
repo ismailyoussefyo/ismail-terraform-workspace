@@ -1,5 +1,5 @@
 {
-  "name": "Require promotion source for main",
+  "name": "Protect main",
   "target": "branch",
   "enforcement": "active",
   "bypass_actors": [],
@@ -21,37 +21,25 @@
     {
       "type": "pull_request",
       "parameters": {
-        "required_approving_review_count": 1,
+        "required_approving_review_count": 0,
         "dismiss_stale_reviews_on_push": true,
         "require_code_owner_review": false,
-        "require_last_push_approval": true,
+        "require_last_push_approval": false,
         "required_review_thread_resolution": true,
         "allowed_merge_methods": [
-          "merge"
+          "squash"
         ]
       }
     },
     {
       "type": "required_status_checks",
       "parameters": {
-        "strict_required_status_checks_policy": false,
+        "strict_required_status_checks_policy": true,
         "required_status_checks": [
           {
-            "context": "Workspace quality gate",
-            "integration_id": 15368
-          },
-          {
-            "context": "Promotion source for main",
+            "context": "Quality gate",
             "integration_id": 15368
           }
-        ]
-      }
-    },
-    {
-      "type": "required_deployments",
-      "parameters": {
-        "required_deployment_environments": [
-          "verified-staging"
         ]
       }
     }

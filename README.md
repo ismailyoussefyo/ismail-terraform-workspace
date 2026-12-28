@@ -1,56 +1,48 @@
-# Terraform branch promotion
+# Terraform environments
 
-Production uses the `main` branch and the `prod` environment. Open a pull request at each stage and choose **Create a merge commit**. Passing checks allows a merge. It does not automatically merge the PR.
+One long-lived branch (`main`) and one directory per environment. The pipelines are reusable workflows from [ismail-github-action](https://github.com/ismailyoussefyo/ismail-github-action). This repository contains no scripts.
 
-| Source | Target | Peer approvals | Required evidence |
-|---|---|---:|---|
-| `IEO-123` or `feature/name` | `dev` | 0 | Allowed source and passing CI |
-| `dev` | `staging` | 0 | Passing CI and successful `verified-dev` deployment |
-| `staging` | `main` | 1 | Passing CI and successful `verified-staging` deployment |
+| Directory | HCP workspace | After merge |
+|---|---|---|
+| `dev/` | `ismail-dev` | Fresh plan → apply → test |
+| `staging/` | `ismail-staging` | Fresh plan → apply → test |
+| `prod/` | `ismail-prod` | Fresh plan → manual approval → apply → health checks |
 
-Ticket branches use exactly three digits. The [workflow](.github/workflows/pipeline.yml) checks the source and rejects forks. GitHub branch rulesets enforce PRs, approvals and required checks. Keep dev and staging after merging. All branches use the same pinned Terraform module and separate HCP workspaces named `ismail-dev`, `ismail-staging` and `ismail-prod`.
+## Make a change
 
-## Activate GitHub rules once
+1. Create a short-lived `feature/name` or `IEO-123` branch from `main`.
+2. Change one environment directory and open a pull request to `main`.
+3. Review the plan posted as a comment, then squash and merge.
+4. For production, read the fresh plan in the **Deploy prod** run and approve the deployment.
 
-Committing JSON alone does not activate repository settings. An administrator can use GitHub's built-in controls.
+To promote, copy all files from the previous environment except `environment.tf` and `tests/`. Staging must match the version successfully deployed to dev, and prod the one in staging. Settings that differ between environments belong in `environment.tf`.
 
-1. Under **Settings → General**, enable merge commits and disable automatic deletion of head branches. Keep `main` as default. Ensure `dev`, `staging` and `main` exist.
-2. Under **Settings → Environments**, create `verified-dev`, `verified-staging` and `verified-prod`. Restrict each to its matching branch (`dev`, `staging`, `main`). These are status markers. Leave secrets and reviewers empty. Use separate environments for real credentials.
-3. Open **Settings → Rules → Rulesets → New ruleset → Import a ruleset**. Import [dev](.github/rulesets/dev.json), [staging](.github/rulesets/staging.json) and [main](.github/rulesets/main.json) separately. Check the target, set enforcement to **Active**, and save each. The optional [creation rule](.github/rulesets/creation.json) limits new branch names to ticket and feature patterns.
-4. Confirm each target requires `Workspace quality gate` and its own `Promotion source for <branch>` from GitHub Actions. Check for overlapping classic protection or organization rules. A zero-approval rule cannot override another rule requiring a reviewer. Leave bypass disabled. On main the PR author cannot provide the required independent approval.
-5. Leave `ENABLE_DEPLOYMENTS` unset for the demo. Merge the workflow change through a PR into dev first. Wait for the successful dev push and its deployment marker. Then open dev → staging, wait for staging verification, and finally open staging → main. A previous failed push does not create a marker.
+## Set up
 
-## Resolving a promotion conflict
+### HCP Terraform
 
-If GitHub reports a conflict between staging and main, start a feature branch
-from the current dev tip and reconcile main there. Review the resulting diff
-against dev, including any production-only fixes. Merge the feature PR into
-dev, verify its push, then promote dev to staging using a merge commit.
-The open staging → main PR updates automatically. This keeps conflict
-resolution in the tested path and preserves the staging merge's dev parent.
+For each workspace:
 
-## How a promotion is checked
+- Use the **CLI-driven workflow** (disconnect version control) with remote execution. Saved plans do not work in workspaces connected to a repository.
+- Leave the working directory blank and turn auto-apply off.
+- Set the Terraform variables `environment`, `account_id` and `topic_arn`, and AWS dynamic credentials.
+- Enforce the `policies` directory as a Sentinel policy set. It blocks destroys and any change other than the alarm.
 
-The source check runs before the reusable Terraform CI workflow. The quality gate requires CI and repository tests. A promotion must preserve the source tree. After a successful push drill or live deployment, the verification job records a GitHub deployment for that revision. The next branch's ruleset requires this deployment. Manual drills do not create markers.
+### GitHub
 
-For a failure demo, set `DEMO_FAIL_STAGE=dev` and `DEMO_FAIL_STEP=health` before merging a ticket PR. The failed dev push leaves staging blocked. Clear the variables and merge a passing fix through dev. Check the new deployment under **Actions**. Avoid direct pushes and squash or rebase merges.
+1. Add the repository variable `TFE_ORG` and the repository secret `TFE_PLAN_TOKEN`, which can plan but not apply.
+2. Create the environments `dev`, `staging` and `prod`, restricted to the `main` branch. Give each a `TFE_APPLY_TOKEN` secret and the variables `MONITOR_ROLE_ARN` (read-only) and `ACCOUNT_ID`.
+3. Add yourself as a required reviewer on `prod`. Leave **Prevent self-review** off while you are the only maintainer.
+4. Enable squash merging and automatic deletion of head branches.
+5. Import the rulesets [main](.github/rulesets/main.json), [main-review](.github/rulesets/main-review.json) and [creation](.github/rulesets/creation.json).
 
-## Live setup after the demo
+GitHub does not let authors approve their own pull requests, so `main-review` lets admins bypass only the review. Checks and the ban on direct pushes have no bypass. Remove the review bypass when a second code owner joins.
 
-- Connect each HCP workspace to its listed branch. Set the branch explicitly,
-  leave the working directory blank, enable speculative plans and run on all changes.
-  Disable auto-apply and run-trigger auto-apply. Set environment, account_id and
-  topic_arn as Terraform variables. Configure AWS dynamic credentials separately
-  per workspace, the existing Lambda and regional SNS topic, and enforce the
-  policies directory as a Sentinel policy set. Check existing state before migration.
-- Set TFE_ORG and repository secret TFE_READ_TOKEN for read access across the
-  three workspaces. Restrict GitHub environments dev, staging and prod to dev,
-  staging and main respectively. Leave dev and staging without deployment reviewers. The production PR already requires one approval. Adding a reviewer to the prod environment creates a second approval step. Each environment needs its own scoped TFE_APPLY_TOKEN
-  secret and MONITOR_ROLE_ARN, ACCOUNT_ID and TOPIC_ARN variables.
-  Restrict AWS OIDC monitoring roles to read-only access for that environment.
-  Developers must lack direct HCP apply, AWS write and protection bypass rights.
-- Set ENABLE_DEPLOYMENTS to true only after setup. Start with a fresh dev PR.
-  For live promotions the workflow uses the GitHub CLI to retrieve upstream HCP run IDs from verified push jobs. Demo runs cannot authorize real applies. The controller verifies HCP run metadata,
-  plan and policy results, then rechecks upstream runs after approval. AWS alarm
-  health must pass before the verification job succeeds. Watch Actions push runs
-  per branch for failed applies and health checks. No StatsD dependency.
+## Migrate from the dev and staging branches
+
+1. Merge the new workflows into `ismail-github-action`, then set the commit SHA in `.github/workflows` to the merged commit.
+2. Complete the setup above, except the rulesets. Discard any HCP run waiting for confirmation.
+3. Open the migration pull request. Each plan should show no unexpected changes.
+4. Delete the old rulesets, including `Require Terraform Cloud plan`, and import the new ones. Then merge.
+5. The merge starts all three deployments. Staging and prod stop until the previous environment is deployed. Run **Deploy staging**, then **Deploy prod**, from the Actions tab.
+6. Close the old pull requests and delete the `dev` and `staging` branches and the `verified-*` environments.

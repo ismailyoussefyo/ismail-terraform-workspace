@@ -27,3 +27,12 @@ run "reject_wrong_region" {
   variables { topic_arn = "arn:aws:sns:eu-west-1:123456789012:ismail-staging-alerts" }
   expect_failures = [var.topic_arn]
 }
+
+run "reject_other_workspace_environment" {
+  command = plan
+  variables {
+    environment = "prod"
+    topic_arn   = "arn:aws:sns:us-east-1:123456789012:ismail-prod-alerts"
+  }
+  expect_failures = [var.environment]
+}
