@@ -1,14 +1,13 @@
 name: CI
 on:
-  # Creating an IEO-xxxx branch also counts as a push.
+  # Creating a branch counts as a push. Pull requests show these same results,
+  # so a pull_request trigger would run every check twice.
   push:
-    branches: ['IEO-*']
-  pull_request:
-    branches: [main]
+    branches-ignore: [main]
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  group: ci-${{ github.ref_name }}
   cancel-in-progress: true
 jobs:
   # HCP Terraform starts the plan itself and reports it on the pull request.

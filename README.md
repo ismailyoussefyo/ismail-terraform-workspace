@@ -10,8 +10,8 @@ One long-lived branch (`main`) and one directory per environment. The pipelines 
 
 ## Make a change
 
-1. Create a short-lived `IEO-1234` or `feature/name` branch from `main`. The checks run when an `IEO-` branch is created and on every push to it.
-2. Change one environment directory and open a pull request to `main`. The checks run again: fmt, validate, TFLint, Checkov, Gitleaks and Terraform tests.
+1. Create a short-lived `IEO-1234` or `feature/name` branch from `main`. The checks run when the branch is created and on every push to it: fmt, validate, TFLint, Checkov, Gitleaks and Terraform tests.
+2. Change one environment directory and open a pull request to `main`. It shows the results of the latest push.
 3. HCP Terraform starts the plan itself. Open it from the **Terraform Cloud** check, review it, then squash and merge.
 4. For production, read the fresh plan in the **Deploy prod** run and approve the deployment.
 
