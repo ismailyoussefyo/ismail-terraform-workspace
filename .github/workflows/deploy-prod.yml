@@ -15,7 +15,7 @@ jobs:
       contents: read
       deployments: read
       id-token: write
-    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-deploy.yaml@49f2994d0cbafbcb3629f9d392164ac5c817440b
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-deploy.yaml@e7252ded67310482c9e3986a7616071005cee0df
     with:
       environment: prod
       previous_environment: staging
