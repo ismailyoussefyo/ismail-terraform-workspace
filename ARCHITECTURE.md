@@ -13,7 +13,7 @@ flowchart TD
     D --> E
     E -- No --> F[Fix and push again]
     F --> B
-    E -- Yes --> G[Squash and merge to main]
+    E -- Yes --> G[Merge to main with a merge commit]
     G --> H[HCP Terraform: plan again]
     H --> I["A person selects Confirm & Apply"]
     I --> J[Apply]
@@ -137,7 +137,7 @@ The rulesets are stored in `.github/rulesets/`. **Storing them does not activate
 
 ### Order to activate them
 
-1. Enable **Allow squash merging** under **Settings → General**. It is the only merge method the rulesets accept.
+1. Check that **Allow merge commits** is on under **Settings → General → Pull Requests**. The rulesets accept only merge commits, so squash and rebase merges are blocked.
 2. Import `main.json`, `main-review.json` and `creation.json`.
 3. Import `main-plan.json` after an HCP plan has passed on a pull request. Until then it would block every merge.
 

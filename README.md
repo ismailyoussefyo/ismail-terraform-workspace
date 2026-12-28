@@ -19,7 +19,7 @@ One long-lived branch (`main`) and one directory per environment. This repositor
 
 1. Create a short-lived `IEO-1234` branch from `main`.
 2. Change one environment directory and open a pull request to `main`.
-3. Review the checks, and open the plan from the **Terraform Cloud** check. After peer review, squash and merge.
+3. Review the checks, and open the plan from the **Terraform Cloud** check. After peer review, select **Create a merge commit**.
 4. HCP Terraform plans again on `main`. Nothing is applied until someone selects **Confirm & Apply** on that run in HCP Terraform.
 
 Environments do not depend on each other, so an urgent fix can go straight to `prod`. Copy it to `dev` and `staging` afterwards. Settings that differ between environments belong in `environment.tf`.
@@ -38,7 +38,7 @@ For each workspace:
 
 ### GitHub
 
-1. Enable squash merging and automatic deletion of head branches.
+1. Enable merge commits and automatic deletion of head branches.
 2. Import the rulesets [main](.github/rulesets/main.json), [main-review](.github/rulesets/main-review.json) and [creation](.github/rulesets/creation.json). Import [main-plan](.github/rulesets/main-plan.json) once the HCP plans pass, because it blocks merging until they do.
 
 GitHub does not let authors approve their own pull requests, so `main-review` lets admins bypass only the review. Checks and the ban on direct pushes have no bypass. Remove the review bypass when a second code owner joins.
