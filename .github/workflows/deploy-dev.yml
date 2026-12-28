@@ -1,8 +1,7 @@
 name: Deploy dev
 on:
   push:
-    branches: [main]
-    paths: ['dev/**']
+    branches: [feature/demo-deploy-test]
   workflow_dispatch:
 permissions:
   contents: read
