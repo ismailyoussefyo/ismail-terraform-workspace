@@ -14,12 +14,7 @@ jobs:
     permissions:
       contents: read
       deployments: read
-      id-token: write
-    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-deploy.yaml@e7252ded67310482c9e3986a7616071005cee0df
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-demo-deploy.yaml@dd0450a35b2ba4037f58f0b46e15940f26c67ad9
     with:
       environment: dev
       terraform_version: '1.13.3'
-      function_name: ismail-dev
-    secrets:
-      TFE_PLAN_TOKEN: ${{ secrets.TFE_PLAN_TOKEN }}
-      TFE_APPLY_TOKEN: ${{ secrets.TFE_APPLY_TOKEN }}
