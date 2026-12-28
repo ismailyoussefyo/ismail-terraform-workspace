@@ -11,7 +11,7 @@ variable "environment" {
 variable "account_id" {
   type        = string
   nullable    = false
-  description = "Expected AWS account for this workspace."
+  description = "Expectednsjs AWS account for this workspace."
   validation {
     condition     = can(regex("^[0-9]{12}$", var.account_id))
     error_message = "Supply a 12-digit AWS account ID."
