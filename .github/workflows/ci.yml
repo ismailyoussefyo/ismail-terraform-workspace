@@ -2,13 +2,10 @@ name: CI
 on:
   pull_request:
     branches: [main]
-  # Runs once when a branch is created. A push trigger would repeat every
-  # check on each update of an open pull request.
-  create:
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 jobs:
   # HCP Terraform starts the plan itself and reports it on the pull request.
