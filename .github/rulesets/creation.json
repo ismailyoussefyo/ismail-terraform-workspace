@@ -1,5 +1,5 @@
 {
-  "name": "Create only feature branches",
+  "name": "Create only IEO branches",
   "target": "branch",
   "enforcement": "active",
   "bypass_actors": [],
@@ -9,8 +9,7 @@
         "~ALL"
       ],
       "exclude": [
-        "refs/heads/feature/*",
-        "refs/heads/IEO-*"
+        "refs/heads/IEO-[0-9]*"
       ]
     }
   },

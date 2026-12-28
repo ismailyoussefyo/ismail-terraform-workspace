@@ -1,6 +1,6 @@
 # Terraform environments
 
-One long-lived branch (`main`) and one directory per environment. This repository contains no scripts. The checks are a reusable workflow from [ismail-github-action](https://github.com/ismailyoussefyo/ismail-github-action).
+One long-lived branch (`main`) and one directory per environment. This repository contains no scripts. The checks are a reusable workflow from [ismail-github-action](https://github.com/ismailyoussefyo/ismail-github-action). See [ARCHITECTURE.md](ARCHITECTURE.md) for how testing, monitoring, promotion and the rulesets work.
 
 | Directory | HCP workspace |
 |---|---|
@@ -17,7 +17,7 @@ One long-lived branch (`main`) and one directory per environment. This repositor
 
 ## Make a change
 
-1. Create a short-lived `IEO-1234` or `feature/name` branch from `main`.
+1. Create a short-lived `IEO-1234` branch from `main`.
 2. Change one environment directory and open a pull request to `main`.
 3. Review the checks, and open the plan from the **Terraform Cloud** check. After peer review, squash and merge.
 4. HCP Terraform plans again on `main`. Nothing is applied until someone selects **Confirm & Apply** on that run in HCP Terraform.
