@@ -10,7 +10,7 @@
       ],
       "exclude": [
         "refs/heads/feature/*",
-        "refs/heads/IEO-[0-9][0-9][0-9]"
+        "refs/heads/IEO-*"
       ]
     }
   },

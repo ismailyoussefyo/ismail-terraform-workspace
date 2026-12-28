@@ -1,0 +1,29 @@
+name: CI
+on:
+  # Creating an IEO-xxxx branch also counts as a push.
+  push:
+    branches: ['IEO-*']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  # HCP Terraform starts the plan itself and reports it on the pull request.
+  checks:
+    name: Checks
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-workspace.yaml@e7252ded67310482c9e3986a7616071005cee0df
+    with:
+      terraform_version: '1.13.3'
+
+  gate:
+    name: Quality gate
+    needs: checks
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - if: needs.checks.result != 'success'
+        run: exit 1
