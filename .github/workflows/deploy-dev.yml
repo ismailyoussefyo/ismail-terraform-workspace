@@ -1,9 +1,17 @@
 name: Deploy dev
 on:
+  # A merge only saves a plan.
   push:
     branches: [main]
     paths: ['dev/**']
+  # Nothing is applied until someone runs this by hand.
   workflow_dispatch:
+    inputs:
+      action:
+        description: apply deploys the latest saved plan
+        type: choice
+        options: [apply, plan]
+        default: apply
 permissions:
   contents: read
 concurrency:
@@ -11,15 +19,12 @@ concurrency:
 jobs:
   deploy:
     name: Deploy dev
+    if: github.ref == 'refs/heads/main'
     permissions:
       contents: read
-      deployments: read
-      id-token: write
-    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-deploy.yaml@e7252ded67310482c9e3986a7616071005cee0df
+      actions: read
+    uses: ismailyoussefyo/ismail-github-action/.github/workflows/terraform-deploy.yaml@9bf420bc462eec6a0af9bf497fa00eac3df68a1a
     with:
       environment: dev
+      action: ${{ inputs.action || 'plan' }}
       terraform_version: '1.13.3'
-      function_name: ismail-dev
-    secrets:
-      TFE_PLAN_TOKEN: ${{ secrets.TFE_PLAN_TOKEN }}
-      TFE_APPLY_TOKEN: ${{ secrets.TFE_APPLY_TOKEN }}
