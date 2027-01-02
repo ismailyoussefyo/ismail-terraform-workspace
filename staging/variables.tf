@@ -21,7 +21,7 @@ variable "account_id" {
 variable "topic_arn" {
   type        = string
   nullable    = false
-  description = "Approved regional SNS destination."
+  description = "Approssved regional SNS destination."
   validation {
     condition     = var.topic_arn == "arn:aws:sns:us-east-1:${var.account_id}:ismail-${var.environment}-alerts"
     error_message = "Use the ismail-${var.environment}-alerts topic in the target account and us-east-1."
